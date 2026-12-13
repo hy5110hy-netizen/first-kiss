@@ -1,0 +1,52 @@
+# TestFlight 자동 업로드
+# 필요한 환경변수 (GitHub Secrets):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8  — App Store Connect API 키 (역할: Admin)
+#   APPLE_TEAM_ID                           — 개발자 팀 ID (10자리)
+#   BUNDLE_ID (선택)                         — 기본값 com.firstkiss.prototype
+default_platform(:ios)
+
+platform :ios do
+  lane :beta do
+    key_path = File.expand_path("~/private_keys/AuthKey_#{ENV['ASC_KEY_ID']}.p8")
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_filepath: key_path,
+      in_house: false
+    )
+    setup_ci if ENV["CI"]
+
+    bundle_id = ENV["BUNDLE_ID"].to_s.empty? ? "com.firstkiss.prototype" : ENV["BUNDLE_ID"]
+    team_id = ENV["APPLE_TEAM_ID"]
+    build_number = ENV["BUILD_NUMBER"] || Time.now.strftime("%Y%m%d%H%M")
+    increment_build_number(xcodeproj: "App.xcodeproj", build_number: build_number)
+    update_code_signing_settings(
+      path: "App.xcodeproj",
+      use_automatic_signing: true,
+      team_id: team_id,
+      bundle_identifier: bundle_id,
+      targets: ["App"]
+    )
+
+    # 자동 서명 + 클라우드 서명: 인증서/프로파일 파일 없이 API 키로 빌드·배포
+    auth = "-allowProvisioningUpdates -authenticationKeyPath #{key_path} " \
+           "-authenticationKeyID #{ENV['ASC_KEY_ID']} -authenticationKeyIssuerID #{ENV['ASC_ISSUER_ID']}"
+    build_app(
+      project: "App.xcodeproj",
+      scheme: "App",
+      configuration: "Release",
+      export_method: "app-store",
+      clean: true,
+      output_directory: "build",
+      xcargs: auth,
+      export_xcargs: auth,
+      export_team_id: team_id
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+  end
+end

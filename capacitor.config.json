@@ -1,0 +1,11 @@
+{
+  "appId": "com.firstkiss.prototype",
+  "appName": "첫 키스",
+  "webDir": "dist",
+  "backgroundColor": "#0b0a1e",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0b0a1e",
+    "allowsLinkPreview": false
+  }
+}

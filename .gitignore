@@ -1,0 +1,9 @@
+node_modules/
+dist/
+cws/
+.DS_Store
+*.p8
+ios/App/build/
+ios/App/fastlane/report.xml
+ios/App/fastlane/README.md
+ios/App/vendor/
