@@ -1,21 +1,23 @@
 // 한강 야경 배경 (절차 생성, 고해상도 캔버스)
 function rnd(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-export function nightCanvas(W = 2400, H = 1500) {
+export type Theme = 'han' | 'rain' | 'winter';
+export function nightCanvas(W = 2400, H = 1500, theme: Theme = 'han') {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d')!, r = rnd(7);
   const horizon = H * 0.58;
   // 하늘
   let g = c.createLinearGradient(0, 0, 0, horizon);
-  g.addColorStop(0, '#070a24'); g.addColorStop(0.45, '#1a1646'); g.addColorStop(0.78, '#4a2a5e'); g.addColorStop(1, '#b0577a');
+  const sky = theme === 'rain' ? ['#0c1220', '#18233a', '#2a3550', '#55607a'] : theme === 'winter' ? ['#050a1e', '#0f1a3e', '#23305e', '#6a5a8a'] : ['#070a24', '#1a1646', '#4a2a5e', '#b0577a'];
+  g.addColorStop(0, sky[0]); g.addColorStop(0.45, sky[1]); g.addColorStop(0.78, sky[2]); g.addColorStop(1, sky[3]);
   c.fillStyle = g; c.fillRect(0, 0, W, horizon + 2);
   // 별
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < (theme === 'rain' ? 0 : theme === 'winter' ? 200 : 420); i++) {
     const x = r() * W, y = r() * horizon * 0.7, s = r() < 0.06 ? 1.8 : 0.9;
     c.fillStyle = `rgba(255,${230 + r() * 25},${220 + r() * 35},${0.25 + r() * 0.6})`; c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
   }
   // 달 + 헤일로
-  const mx = W * 0.78, my = H * 0.16;
+  const mx = W * 0.78, my = theme === 'han' ? H * 0.16 : -9999;
   g = c.createRadialGradient(mx, my, 0, mx, my, 260); g.addColorStop(0, 'rgba(255,236,220,0.35)'); g.addColorStop(1, 'rgba(255,236,220,0)');
   c.fillStyle = g; c.fillRect(mx - 260, my - 260, 520, 520);
   g = c.createRadialGradient(mx - 10, my - 10, 4, mx, my, 46); g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#f3dcc8');
@@ -70,6 +72,40 @@ export function nightCanvas(W = 2400, H = 1500) {
   // 근경 난간 (하단)
   g = c.createLinearGradient(0, H * 0.86, 0, H); g.addColorStop(0, 'rgba(5,4,12,0)'); g.addColorStop(1, 'rgba(5,4,12,0.9)');
   c.fillStyle = g; c.fillRect(0, H * 0.86, W, H * 0.14);
+  if (theme === 'rain') {
+    // 비 안개 + 젖은 바닥 반사
+    g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(120,140,170,0.18)'); g.addColorStop(0.6, 'rgba(120,140,170,0.28)'); g.addColorStop(1, 'rgba(40,50,70,0.2)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 160; i++) { const x = r() * W, w = 2 + r() * 5, col = r() < 0.6 ? '255,200,140' : r() < 0.5 ? '255,120,150' : '140,200,255'; const gg = c.createLinearGradient(0, horizon + 20, 0, H); gg.addColorStop(0, `rgba(${col},0.22)`); gg.addColorStop(1, `rgba(${col},0)`); c.fillStyle = gg; c.fillRect(x, horizon + 20, w, H - horizon); }
+  }
+  if (theme === 'winter') {
+    // 눈 덮인 바닥
+    g = c.createLinearGradient(0, H * 0.78, 0, H); g.addColorStop(0, 'rgba(200,215,255,0)'); g.addColorStop(0.35, 'rgba(200,215,255,0.35)'); g.addColorStop(1, 'rgba(230,236,255,0.55)');
+    c.fillStyle = g; c.fillRect(0, H * 0.78, W, H * 0.22);
+    // 전구 줄 장식
+    for (let row = 0; row < 4; row++) {
+      const y0 = H * (0.05 + row * 0.09), sag = 60 + row * 20;
+      for (let x = -40; x < W + 40; x += 300) {
+        c.strokeStyle = 'rgba(20,16,30,0.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y0); c.quadraticCurveTo(x + 150, y0 + sag, x + 300, y0); c.stroke();
+        for (let k = 0; k <= 14; k++) {
+          const u = k / 14, bx = x + u * 300, by = y0 + 2 * sag * u * (1 - u) * 1;
+          const col = r() < 0.7 ? '255,210,140' : r() < 0.5 ? '255,140,170' : '170,220,255';
+          const rg = c.createRadialGradient(bx, by, 0, bx, by, 18); rg.addColorStop(0, `rgba(${col},0.95)`); rg.addColorStop(1, `rgba(${col},0)`);
+          c.fillStyle = rg; c.fillRect(bx - 18, by - 18, 36, 36);
+        }
+      }
+    }
+    // 큰 트리
+    const tx = W * 0.22, ty = horizon - 380;
+    c.fillStyle = '#0a1a20'; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx - 190, horizon + 20); c.lineTo(tx + 190, horizon + 20); c.closePath(); c.fill();
+    for (let i = 0; i < 140; i++) {
+      const v = r(), y = ty + v * 400, hw = v * 185, x = tx + (r() * 2 - 1) * hw;
+      const col = r() < 0.6 ? '255,214,150' : '255,150,180';
+      const rg = c.createRadialGradient(x, y, 0, x, y, 12); rg.addColorStop(0, `rgba(${col},0.95)`); rg.addColorStop(1, `rgba(${col},0)`);
+      c.fillStyle = rg; c.fillRect(x - 12, y - 12, 24, 24);
+    }
+    const sg = c.createRadialGradient(tx, ty, 0, tx, ty, 40); sg.addColorStop(0, 'rgba(255,240,200,1)'); sg.addColorStop(1, 'rgba(255,240,200,0)'); c.fillStyle = sg; c.fillRect(tx - 40, ty - 40, 80, 80);
+  }
   return cv;
 }
 

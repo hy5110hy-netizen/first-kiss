@@ -16,6 +16,7 @@ function buzz(level: 0 | 1 | 2) {
     else navigator.vibrate?.(level === 2 ? 30 : level === 1 ? 20 : 12);
   } catch { /* 지원 안 함 */ }
 }
+import { CHAPTERS, SURPRISES, CARDS, album, progress, type Chapter, type Opt } from './story';
 import { nightCanvas, bokehCanvas, softCanvas, vignetteCanvas, heartCanvas, handCanvas, ringCanvas } from './bg';
 
 (window as any).PIXI = PIXI;
@@ -32,16 +33,19 @@ const app = new PIXI.Application({ resizeTo: window, backgroundColor: 0x0b0a1e, 
 $('stage').appendChild(app.view as any);
 
 const world = new PIXI.Container(); app.stage.addChild(world);
-const bgSharpTex = PIXI.Texture.from(nightCanvas());
-const blurCv = (() => { // 다운샘플 블러 (모든 브라우저 호환)
-  const src = bgSharpTex.baseTexture.resource as any as { source: HTMLCanvasElement };
-  const s = src.source, small = document.createElement('canvas'); small.width = s.width / 12; small.height = s.height / 12;
+function blurOf(s: HTMLCanvasElement) { // 다운샘플 블러 (모든 브라우저 호환)
+  const small = document.createElement('canvas'); small.width = s.width / 12; small.height = s.height / 12;
   const sc = small.getContext('2d')!; sc.imageSmoothingQuality = 'high'; sc.drawImage(s, 0, 0, small.width, small.height);
   const big = document.createElement('canvas'); big.width = s.width / 2; big.height = s.height / 2;
   const bc = big.getContext('2d')!; bc.imageSmoothingQuality = 'high'; bc.drawImage(small, 0, 0, big.width, big.height);
   return big;
-})();
-const bgSharp = new PIXI.Sprite(bgSharpTex), bgSoft = new PIXI.Sprite(PIXI.Texture.from(blurCv));
+}
+const bgCache: Record<string, [PIXI.Texture, PIXI.Texture]> = {};
+function bgTex(theme: Chapter['theme']) {
+  if (!bgCache[theme]) { const cv = nightCanvas(2400, 1500, theme); bgCache[theme] = [PIXI.Texture.from(cv), PIXI.Texture.from(blurOf(cv))]; }
+  return bgCache[theme];
+}
+const bgSharp = new PIXI.Sprite(bgTex('han')[0]), bgSoft = new PIXI.Sprite(bgTex('han')[1]);
 bgSharp.anchor.set(0.5); bgSoft.anchor.set(0.5);
 world.addChild(bgSharp, bgSoft);
 
@@ -70,6 +74,49 @@ for (let i = 0; i < 5; i++) {
   bokehs.push({ s, x: Math.random(), y: Math.random(), r: 90 + Math.random() * 90, vx: (Math.random() - 0.5) * 0.003, vy: -0.001, a: 0.05 + Math.random() * 0.06, front: true });
   frontLayer.addChild(s);
 }
+// 날씨 (비 · 눈) 와 우산
+const dropCv = (() => { const c = document.createElement('canvas'); c.width = 6; c.height = 90; const x = c.getContext('2d')!; const g = x.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, 'rgba(200,220,255,0)'); g.addColorStop(1, 'rgba(220,235,255,0.85)'); x.fillStyle = g; x.fillRect(2, 0, 2, 90); return c; })();
+const dropTex = PIXI.Texture.from(dropCv);
+const weatherLayer = new PIXI.Container(); world.addChild(weatherLayer);
+const wParts: { s: PIXI.Sprite; x: number; y: number; v: number; z: number; ph: number }[] = [];
+for (let i = 0; i < 130; i++) { const sp = new PIXI.Sprite(dropTex); sp.anchor.set(0.5); weatherLayer.addChild(sp); wParts.push({ s: sp, x: Math.random(), y: Math.random(), v: 0.6 + Math.random() * 0.6, z: 0.3 + Math.random() * 0.7, ph: Math.random() * 6 }); }
+const canopy = new PIXI.Graphics(); world.addChild(canopy);
+const fxFlash = new PIXI.Sprite(PIXI.Texture.WHITE); fxFlash.alpha = 0; fxFlash.blendMode = PIXI.BLEND_MODES.ADD;
+let CH: Chapter = CHAPTERS[0];
+function setChapter(i: number) {
+  CH = CHAPTERS[i];
+  const [a, b] = bgTex(CH.theme); bgSharp.texture = a; bgSoft.texture = b;
+  const cols = CH.theme === 'rain' ? [0xffc98a, 0x9fd8ff, 0x8fb0ff, 0xff8fb0] : CH.theme === 'winter' ? [0xffd38a, 0xffe3b0, 0xff9fb8, 0xbfe0ff] : COLS;
+  bokehs.forEach(b2 => (b2.s.tint = pick(cols)));
+  for (const w of wParts) { w.s.texture = CH.weather === 'snow' ? bokehTex : dropTex; w.s.visible = CH.weather !== 'none'; }
+  sound.setWeather(CH.weather);
+}
+function weather(dt: number) {
+  const W = app.screen.width, H = app.screen.height, e = Math.pow(S.dist, 1.25);
+  if (CH.weather !== 'none') for (const w of wParts) {
+    if (CH.weather === 'rain') {
+      w.y += w.v * dt * 1.6; w.x -= dt * 0.05;
+      if (w.y > 1.1) { w.y = -0.1 - Math.random() * 0.2; w.x = Math.random() * 1.1; }
+      w.s.position.set(w.x * W, w.y * H); w.s.rotation = 0.08; w.s.height = H * 0.07 * w.z * (1 + e * 0.5); w.s.width = 3 * w.z; w.s.alpha = 0.25 + w.z * 0.35;
+    } else {
+      w.ph += dt; w.y += w.v * dt * 0.09 * (0.5 + w.z); w.x += Math.sin(w.ph * 0.8) * dt * 0.02;
+      if (w.y > 1.1) { w.y = -0.1; w.x = Math.random(); }
+      const r = (4 + w.z * 10) * (1 + e * 0.8) * Math.min(W, H) / 700; w.s.position.set(w.x * W, w.y * H); w.s.width = w.s.height = r; w.s.tint = 0xffffff; w.s.alpha = 0.35 + w.z * 0.45; w.s.blendMode = PIXI.BLEND_MODES.NORMAL;
+    }
+  }
+  canopy.clear();
+  if (CH.weather === 'rain' && S.phase !== 'title') {
+    // 우산 안쪽 (화면 위쪽)
+    const h = H * (0.1 + e * 0.05);
+    canopy.beginFill(0x0d1424, 0.92); canopy.moveTo(-20, 0); canopy.lineTo(W + 20, 0); canopy.lineTo(W + 20, h * 0.55);
+    canopy.quadraticCurveTo(W * 0.75, h * 1.25, W * 0.5, h); canopy.quadraticCurveTo(W * 0.25, h * 1.25, -20, h * 0.55); canopy.closePath(); canopy.endFill();
+    canopy.lineStyle(2, 0x2c3a58, 0.8);
+    for (const u of [0.12, 0.5, 0.88]) { canopy.moveTo(W * 0.5, -40); canopy.lineTo(W * u, h * (u === 0.5 ? 1 : 0.95)); }
+    canopy.lineStyle(0);
+    for (let i = 0; i < 6; i++) { const u = (i + 0.5) / 6, y = h * (1 + 0.2 * Math.sin(u * Math.PI)) + ((S.t * 0.6 + i * 0.37) % 1) * H * 0.12; canopy.beginFill(0xcfe0ff, 0.5); canopy.drawEllipse(W * u, y, 1.6, 4); canopy.endFill(); }
+  }
+  fxFlash.width = W; fxFlash.height = H; fxFlash.alpha = Math.max(0, fxFlash.alpha - dt * 1.6);
+}
 const keyLight = new PIXI.Sprite(softTex); keyLight.anchor.set(0.5); keyLight.tint = 0xffc7a0; keyLight.blendMode = PIXI.BLEND_MODES.ADD; keyLight.alpha = 0.16;
 const rimCool = new PIXI.Sprite(softTex); rimCool.anchor.set(0.5); rimCool.tint = 0x7aa8ff; rimCool.blendMode = PIXI.BLEND_MODES.ADD; rimCool.alpha = 0.1;
 const vig = new PIXI.Sprite(PIXI.Texture.from(vignetteCanvas()));
@@ -82,7 +129,7 @@ const lipLayer = new PIXI.Container(); lipLayer.alpha = 0;
 const myLipsGlow = new PIXI.Graphics(); myLipsGlow.filters = [new PIXI.filters.BlurFilter(12, 3)];
 const myLips = new PIXI.Graphics(); myLips.filters = [new PIXI.filters.BlurFilter(2.5, 2)];
 lipLayer.addChild(myLipsGlow, myLips);
-app.stage.addChild(keyLight, rimCool, vig, edge, lipLayer, handGlow, hearts, flash);
+app.stage.addChild(keyLight, rimCool, vig, edge, lipLayer, handGlow, hearts, fxFlash, flash);
 
 // ───────────────── 상태 ─────────────────
 type Her = 'LOOK' | 'SHY' | 'AWAY' | 'CLOSED';
@@ -92,7 +139,7 @@ const S = {
   her: 'LOOK' as Her, herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, t: 0, playT: 0,
   choice2: false, lineCD: 0, misses: 0, ending: '' as '' | 'kiss' | 'push' | 'cold',
   shake: 0, leave: 0, rot: 0, talk: 0, blinkT: 2, blink: 0, breathPh: 0, glanceT: 0,
-  moodShown: 0.42, lastTensionLine: 0, kb: 0, approach: 0,
+  moodShown: 0.42, lastTensionLine: 0, kb: 0, approach: 0, camHold: false, touchHold: false, startleCD: 0, smileWin: false,
 };
 (window as any).__S = S;
 const sound = new Sound();
@@ -120,8 +167,10 @@ function ring(x: number, y: number, r: number, tint = 0xffd0dc) {
   const g = new PIXI.Sprite(ringTex); g.anchor.set(0.5); g.position.set(x, y); g.width = g.height = r; g.tint = tint; g.blendMode = PIXI.BLEND_MODES.ADD; g.alpha = 0.9;
   (g as any).life = 0; (g as any).r0 = r; handLayer.addChild(g); rings.push(g);
 }
-const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0 });
+const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0, ev: null as null | Ev, evT: 6, tiltVis: 0, evQ: [] as string[], away: 0, peck: 0, heartK: 0 });
+interface Ev { type: 'peek' | 'tilt' | 'tease' | 'surprise'; t: number; dur: number; dir: number; acc: number; done: boolean; d0: number; dx: number; key?: string }
 let K = K0();
+const run = { cards: [] as string[] };
 const herHist: [number, number][] = [];
 (window as any).__K = () => K;
 
@@ -157,12 +206,13 @@ function camera(dt: number) {
   s *= 1 - S.tension * 0.05 * (1 - e * 0.5);              // 긴장하면 살짝 물러남
   if (S.ending === 'kiss') s *= 1.06;
   const kb = S.kb;
+  s *= 1 - K.away * 0.13;
   s *= 1 + kb * (0.3 - K.pull * 0.08 + K.pulse * 0.012 + K.inten * 0.07 + (K.hand === 'waist' ? -0.12 : 0));
   const fy = lerp(H * 0.34, H * 0.47, e) + kb * (H * 0.06 + K.lip * H * 0.012 - K.her * H * 0.006);
   let fx = W / 2 + Math.sin(t * 0.4) * (4 + e * 6) - S.side * S.tension * 18;
   const sh = S.shake > 0 ? (Math.random() - 0.5) * S.shake * 26 : 0;
   fx += S.leave * W * 0.5;
-  const rotT = S.ending === 'push' ? S.side * 0.1 : S.her === 'AWAY' ? S.side * 0.07 : S.her === 'SHY' ? S.side * 0.035 : S.her === 'CLOSED' ? -0.05 : 0;
+  const rotT = (K.on ? K.tiltVis * 0.14 : 0) + (S.ending === 'push' ? S.side * 0.1 : S.her === 'AWAY' ? S.side * 0.07 : S.her === 'SHY' ? S.side * 0.035 : S.her === 'CLOSED' ? -0.05 : 0);
   S.rot += (rotT - S.rot) * (1 - Math.exp(-dt * 4));
   model.pivot.set(face.x, face.y + face.h * 0.24 * kb);
   model.scale.set(s); model.rotation = S.rot;
@@ -276,7 +326,16 @@ function faceTargets(dt: number) {
     T.ParamAngleY += (me - 0.5) * 4; T.ParamAngleZ -= (me - 0.5) * 2;
     T.ParamMouthForm += -pk * 0.6 + K.glow * 0.25;
     T.ParamEyeSmile += K.glow * 0.3; T.ParamBrowY += K.glow * 0.15;
+    const ev = K.ev;
+    if (ev?.type === 'peek') {
+      if (!ev.done) { T.ParamEyeOpen = 0.42; T.ParamEyeBallX = 0; T.ParamEyeBallY = 0; T.ParamBrowY += 0.2; }
+      else if (ev.acc > 0.9) { T.ParamEyeOpen = 0; T.ParamEyeSmile = 0.9; T.ParamMouthForm = 0.8; }
+      else { T.ParamEyeOpen = 0.75; T.ParamEyeSmile = 0.8; T.ParamMouthForm = 1; }
+    }
+    if (ev?.type === 'tease') { T.ParamMouthForm = 1; T.ParamEyeOpen = 0.35; T.ParamEyeSmile = 0.9; T.ParamAngleY -= 5 * K.away; }
+    if (ev?.type === 'surprise' && !ev.done) { T.ParamEyeOpen = 0.6; T.ParamEyeBallX = 0.5; T.ParamAngleX += 6; }
   }
+  if (S.smileWin) { T.ParamEyeOpen = 0.65; T.ParamEyeSmile = 0.85; T.ParamMouthForm = 1; T.ParamTere = 1; T.ParamEyeBallY = -0.1; T.ParamAngleZ = -6; }
   if (S.ending === 'push') { T.ParamAngleX = side * 30; T.ParamBodyAngleX = side * 10; T.ParamBrowForm = -1; T.ParamMouthForm = -1; T.ParamTear = 0.6; T.ParamEyeOpen = 1; }
   if (S.ending === 'kiss' && S.her === 'LOOK') { T.ParamMouthForm = 1; T.ParamEyeSmile = 0.8; T.ParamEyeOpen = 0.5; T.ParamTere = 1; }
   // 보간 (머리는 느리게, 눈은 빠르게)
@@ -384,13 +443,22 @@ function hud() {
   const h = $('hold');
   h.classList.toggle('on', S.phase === 'play');
   h.classList.toggle('press', S.holding && S.phase === 'play');
-  (h.lastElementChild as HTMLElement).textContent = S.holding ? '다가가는 중…' : S.her === 'CLOSED' ? '지금이에요' : '누르고 있으면 다가갑니다';
+  (h.lastElementChild as HTMLElement).textContent = S.holding ? '다가가는 중…' : S.her === 'CLOSED' ? '지금이에요' : cam.face ? '얼굴을 화면에 가까이 하면 다가갑니다' : '누르고 있으면 다가갑니다';
+  if (K.on) {
+    K.heartK = lerp(K.heartK, K.bond, 0.12);
+    $('kfill').setAttribute('y', String(22 - K.heartK * 19));
+    const c = K.comfort, cold = clamp((0.6 - c) / 0.45);
+    const r = Math.round(lerp(255, 122, cold)), g = Math.round(lerp(143, 168, cold)), b = Math.round(lerp(176, 255, cold));
+    $('kfill').setAttribute('fill', `rgb(${r},${g},${b})`);
+    const kh = $('kheart'); kh.classList.toggle('shiver', c < 0.45); kh.classList.toggle('crack', c < 0.3);
+    ($('kpct') as HTMLElement).textContent = Math.round(K.bond * 100) + '%';
+  }
 }
 sound.onBeat = () => {
   const el = $('heart');
   el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
   if (S.phase === 'play' && S.dist > 0.5) buzz(S.dist > 0.8 ? 1 : 0);
-  if (K.on) buzz(K.inten > 0.6 ? 1 : 0);
+  if (K.on) { buzz(K.inten > 0.6 ? 1 : 0); $('kheart').animate([{ transform: 'scale(1)' }, { transform: `scale(${1.1 + K.bond * 0.15})` }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' }); }
 };
 
 // ───────────────── 게임 로직 ─────────────────
@@ -424,6 +492,16 @@ function step(dt: number) {
     } else nextHer();
   }
   const her = S.her;
+  // 카메라: 얼굴을 가까이 가져가면 다가감, 너무 빨리 들이대면 그녀가 놀람
+  if (cam.face) {
+    const want = cam.lean > (S.camHold ? 0.22 : 0.35);
+    if (want !== S.camHold) { S.camHold = want; S.holding = want || S.touchHold; }
+    S.startleCD = Math.max(0, S.startleCD - dt);
+    if (cam.leanV > 0.22 && S.startleCD <= 0 && her !== 'CLOSED' && S.dist > 0.15) {
+      S.startleCD = 3; S.tension += 0.22; S.shake = 0.4; buzz(1); sound.breathe(true, 0.7, true, 0.3);
+      S.lineCD = 0; react(['앗…! 깜짝이야.', '어, 어…!', '(하루가 움찔 놀란다)'], '하루', 3);
+    }
+  }
   if (S.holding) {
     S.holdTime += dt;
     const cap = her === 'CLOSED' ? 1 : 0.86;
@@ -469,10 +547,11 @@ function startKiss() {
   S.approach = approachScore();
   S.phase = 'kiss'; S.holding = false; S.her = 'CLOSED'; S.herDur = 1e9; S.dist = 1;
   K = K0(); K.on = true; K.herPh = -Math.PI / 2; herHist.length = 0;
+  { const sur = [...CH.surprises].sort(() => Math.random() - 0.5).slice(0, 2); const base = (['peek', 'tilt', 'tease'] as string[]).sort(() => Math.random() - 0.5);
+    K.evQ = [base[0], sur[0], base[1], base[2], sur[1], Math.random() < 0.5 ? 'peek' : 'tilt']; }
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
-  $('kguide').innerHTML = cam.enabled ? '하루의 입술을 따라 천천히 열고 닫아 보세요<br>잘 맞으면 내 입술이 분홍빛으로 물들어요' : '하루의 입술을 따라 화면을 위아래로 드래그하세요<br>잘 맞으면 내 입술이 분홍빛으로 물들어요';
-  if (cam.enabled) cam.start();
+  $('kguide').innerHTML = (cam.enabled ? '하루의 입술을 따라 천천히 열고 닫아 보세요' : '하루의 입술을 따라 화면을 위아래로 드래그하세요') + '<br>잘 맞으면 하트가 차올라요 · 하트가 식으면 조심';
   sound.smack(0.15, 1.3); sound.chime('soft'); buzz(2); setTimeout(() => sound.sigh(0.5), 700);
   const t0 = performance.now();
   const f = () => { const k = (performance.now() - t0) / 1000; flash.alpha = k < 0.25 ? k / 0.25 * 0.35 : Math.max(0, 0.35 - (k - 0.25) * 0.4); if (k < 1.2) requestAnimationFrame(f); };
@@ -495,19 +574,136 @@ function setHand(h: Hand) {
   sound.sigh(0.35 + K.inten * 0.4);
   if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(H.ok), 2200); }
 }
+// ───────────────── 키스 이벤트 ─────────────────
+let qCancel: null | (() => void) = null;
+function quickChoice(opts: string[], ms: number): Promise<number> {
+  return new Promise(res => {
+    qCancel?.();
+    const box = $('choices'); box.innerHTML = ''; box.classList.add('quick');
+    let done = false;
+    const fin = (i: number) => { if (done) return; done = true; clearTimeout(tm); box.innerHTML = ''; box.classList.remove('quick'); qCancel = null; res(i); };
+    opts.forEach((o, i) => {
+      const b = document.createElement('button'); b.textContent = o; b.style.animationDelay = i * 0.06 + 's';
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', e => { e.stopPropagation(); sound.chime('soft'); fin(i); });
+      box.appendChild(b);
+    });
+    const bar = document.createElement('i'); bar.className = 'qbar'; bar.style.animationDuration = ms + 'ms'; box.appendChild(bar);
+    const tm = setTimeout(() => fin(-1), ms);
+    qCancel = () => fin(-1);
+  });
+}
+function snap(): string {
+  try {
+    const rt = PIXI.RenderTexture.create({ width: app.screen.width, height: app.screen.height, resolution: 1 });
+    app.renderer.render(app.stage, { renderTexture: rt } as any);
+    const src = (app.renderer as any).plugins.extract.canvas(rt) as HTMLCanvasElement; rt.destroy(true);
+    const W = src.width, H = src.height, ch = Math.min(H, W * 4 / 3), cy = clamp((model ? model.position.y / app.screen.height : 0.5) * H - ch * 0.45, 0, H - ch);
+    const c = document.createElement('canvas'); c.width = 240; c.height = 320;
+    c.getContext('2d')!.drawImage(src, (W - ch * 0.75) / 2, cy, ch * 0.75, ch, 0, 0, 240, 320);
+    return c.toDataURL('image/jpeg', 0.72);
+  } catch { return ''; }
+}
+const newCards = new Set<string>();
+function award(id: string) {
+  if (run.cards.includes(id)) return;
+  run.cards.push(id);
+  if (!album.has(id)) { newCards.add(id); album.add(id, snap()); }
+}
+function evStart(type: Ev['type']) {
+  const dir = Math.random() < 0.5 ? -1 : 1;
+  K.ev = { type, t: 0, dur: type === 'peek' ? 2 : type === 'tilt' ? 2.8 : type === 'tease' ? 3.2 : 99, dir, acc: 0, done: false, d0: cam.dist, dx: 0 };
+  S.lineCD = 0;
+  if (type === 'peek') {
+    say('', '(하루가 살짝… 실눈을 뜬다)', 1700);
+    if (!cam.face) quickChoice(['😌 눈 감기'], 1700).then(i => { if (i === 0 && K.ev?.type === 'peek') K.ev.acc = 99; });
+  }
+  if (type === 'tilt') {
+    say('', '(하루가 고개를 반대쪽으로 기울인다)', 1800);
+    const req = -dir, el = $('tiltcue');
+    el.innerHTML = `<b>${req > 0 ? '↷' : '↶'}</b><span>고개를 ${req > 0 ? '오른쪽' : '왼쪽'}으로${cam.face ? '' : ' (옆으로 밀기)'}</span>`;
+    el.classList.add('on');
+  }
+  if (type === 'tease') { say('', '(하루가 장난스럽게 입술을 살짝 뗀다… 기다려 볼까?)', 2000); sound.giggle(); }
+  if (type === 'surprise') {
+    const key = K.evQ.find(k => SURPRISES[k]) || pick(CH.surprises);
+    K.evQ = K.evQ.filter(k => k !== key); K.ev.key = key;
+    const sp = SURPRISES[key];
+    say('', sp.cue, 2400);
+    if (sp.sfx === 'phone') sound.phone();
+    if (sp.sfx === 'steps') sound.steps();
+    if (sp.sfx === 'thunder') { sound.thunder(); fxFlash.tint = 0xcfe0ff; fxFlash.alpha = 0.8; S.shake = 0.5; }
+    if (sp.sfx === 'fireworks') { for (let i = 0; i < 4; i++) { sound.firework(i * 0.7); setTimeout(() => { fxFlash.tint = pick([0xff8fb0, 0xffd38a, 0x9fd8ff, 0xc8a6ff]); fxFlash.alpha = 0.35; }, 120 + i * 700); } }
+    if (sp.sfx === 'bell') sound.bell();
+    if (sp.sfx === 'chime') sound.chime('soft');
+    if (sp.sfx === 'wind') sound.breathe(false, 0.9, false, 1.2);
+    quickChoice(sp.opts.map(o => o.label), 5000).then(i => {
+      if (!K.on || !K.ev) return;
+      if (i < 0) { say('', '(망설이는 사이, 순간이 지나간다)', 1600); evEnd(); return; }
+      applyOpt(sp.opts[i]); evEnd(1.6);
+    });
+  }
+}
+function applyOpt(o: Opt) {
+  K.bond = clamp(K.bond + (o.bond || 0)); K.comfort = clamp(K.comfort + (o.comfort || 0));
+  if ((o.bond || 0) > 0.05) { K.pulse = 1; buzz(1); K.touchFx = 1; }
+  S.lineCD = 3; say(o.who, o.line, 2400);
+  if (o.card) award(o.card);
+}
+function evEnd(linger = 1.2) { if (!K.ev) return; K.ev.done = true; K.ev.dur = K.ev.t + linger; $('tiltcue').classList.remove('on'); }
+function evStep(dt: number) {
+  if (!K.ev) {
+    K.tiltVis *= Math.exp(-dt * 1.5); K.away = Math.max(0, K.away - dt * 1.5);
+    if (K.breathing > 0 || K.bond > 0.92 || K.t < 4) return;
+    K.evT -= dt;
+    if (K.evT <= 0 && K.evQ.length) { const nx = K.evQ.shift()!; evStart(SURPRISES[nx] ? 'surprise' : nx as Ev['type']); if (K.ev && SURPRISES[nx]) K.evQ.unshift(nx); }
+    return;
+  }
+  const e = K.ev; e.t += dt;
+  if (e.type === 'peek' && !e.done) {
+    if (cam.face && cam.eyes > 0.5) e.acc += dt;
+    if (e.acc > 0.9 || e.t > 1.7) {
+      if (e.acc > 0.9) { K.bond = clamp(K.bond + 0.06); K.pulse = 1; S.lineCD = 3; say('', '(하루가 작게 웃고, 다시 눈을 감는다)', 2000); award('peek_ok'); }
+      else { K.comfort = clamp(K.comfort - 0.04); sound.giggle(); S.lineCD = 3; say('하루', pick(['…눈 감아요! (웃음)', '앗… 보고 있었어요?', '…왜 눈 뜨고 있어요.']), 2200); award('peek_fail'); K.flutter = 0.6; }
+      evEnd(1.4);
+    }
+  }
+  if (e.type === 'tilt') {
+    K.tiltVis += (e.dir - K.tiltVis) * (1 - Math.exp(-dt * 4));
+    if (!e.done) {
+      const req = -e.dir;
+      if (cam.face) { if (cam.tilt * req > 9) e.acc += dt; else if (cam.tilt * req < -9) e.dx += dt; }
+      if (e.acc > 0.35 || e.acc >= 99) { K.bond = clamp(K.bond + 0.06); K.pulse = 1; buzz(0); S.lineCD = 3; say('', '(코끝이 비껴가며, 입술이 더 깊이 포개진다)', 2200); award('tilt_ok'); evEnd(1.4); }
+      else if (e.dx > 0.35 || e.dx >= 99) {
+        sound.bump(); setTimeout(() => sound.giggle(), 250); S.shake = 0.6; buzz(2); K.bond = clamp(K.bond - 0.02); K.comfort = clamp(K.comfort + 0.04);
+        S.lineCD = 3; say('하루', pick(['풉… 코 부딪혔어요. (웃음)', '아야… (웃음) 반대예요, 반대.']), 2400); award('bump'); evEnd(1.6);
+      } else if (e.t > 2.4) { sound.bump(); K.bond = clamp(K.bond - 0.02); S.lineCD = 3; say('', '(코끝이 살짝 부딪힌다)', 1600); evEnd(1); }
+    }
+  }
+  if (e.type === 'tease') {
+    K.away = e.t < 2.2 ? Math.min(1, K.away + dt * 3) : Math.max(0, K.away - dt * 4);
+    if (!e.done) {
+      if (e.t > 0.7 && ((cam.face && e.d0 && cam.dist < e.d0 - 0.035) || K.lipV > 1.6)) e.dx += dt; else e.dx = Math.max(0, e.dx - dt);
+      if (e.dx > 0.4) { e.acc = -1; K.comfort = clamp(K.comfort - 0.06); sound.giggle(); S.lineCD = 3; say('하루', pick(['급하긴… (웃음)', '어딜요~', '조금만 기다려요.']), 2000); evEnd(1.5); }
+      else if (e.t > 2.2) { sound.smack(0.3, 1.4); K.pulse = 1; buzz(1); K.bond = clamp(K.bond + 0.07); S.lineCD = 3; say('', '(쪽. 하루가 먼저 다시 입을 맞춘다)', 2000); award('tease'); heartsBurst(8); evEnd(1.2); }
+    }
+  }
+  if (e.t >= e.dur) { K.ev = null; K.evT = 5 + Math.random() * 3; }
+}
 function kissStep(dt: number) {
   if (!K.on) return;
   K.t += dt; S.lineCD = Math.max(0, S.lineCD - dt); S.talk = 0;
   S.kb = Math.min(1, S.kb + dt);
   // 그녀의 입술 리듬
-  K.tempo = 0.42 + K.inten * 0.28 + Math.sin(K.t * 0.21) * 0.05;
-  if (K.breathing > 0) K.her += (-0.25 - K.her) * (1 - Math.exp(-dt * 5));
+  evStep(dt);
+  const paused = !!K.ev && (K.ev.type === 'surprise' && !K.ev.done || K.ev.type === 'tease');
+  K.tempo = CH.tempo + K.inten * 0.28 + Math.sin(K.t * 0.21) * 0.05;
+  if (K.breathing > 0 || paused) K.her += (-0.25 - K.her) * (1 - Math.exp(-dt * 5));
   else { K.herPh += dt * Math.PI * 2 * K.tempo; K.her = lerp(Math.sin(K.herPh), K.lip, Math.min(0.35, K.inten * 0.4) * (K.syncAvg > 0.8 ? 1 : 0)); }
   K.touchFx = Math.max(0, K.touchFx - dt * 1.2);
   K.flutterT -= dt; if (K.flutterT < 0) { K.flutterT = 1.2 + Math.random() * 2.5 - K.inten; if (K.inten > 0.35 || K.touchFx > 0.3) K.flutter = 0.22; }
   K.flutter = Math.max(0, K.flutter - dt);
   // 내 입술 (드래그 / 키보드)
-  cam.tick();
   if (!K.drag) K.lipTarget = cam.face ? cam.value : K.keyU ? 1 : K.keyD ? -1 : K.lipTarget * Math.exp(-dt * 3);
   const cs = $('camst'); cs.hidden = !cam.enabled;
   if (cam.enabled) { const t = cam.error || (cam.face ? '입술 인식 중' : cam.active ? '얼굴을 화면에 비춰 주세요' : '카메라 준비 중…'); if (cs.textContent !== t) cs.textContent = t; cs.classList.toggle('ok', cam.face); }
@@ -528,11 +724,12 @@ function kissStep(dt: number) {
     dc -= 0.32 * (K.inten - ready); K.pull = Math.min(1, K.pull + dt * 2.5);
     if (S.lineCD <= 0) { S.lineCD = 4; say('하루', pick(['…천천히요.', '음… 잠깐만요.', '조금만… 부드럽게.']), 1800); }
   } else K.pull = Math.max(0, K.pull - dt * 1.2);
-  if (K.syncAvg < 0.6 && K.t > 4) dc -= 0.05;
+  if (K.syncAvg < 0.6 && K.t > 4 && !paused && !K.ev) dc -= 0.05;
   // 숨 고르기 신호: 이때는 멈춰야 한다
-  if (K.breathing > 0) {
+  if (paused || K.ev) { /* 이벤트 중에는 숨 고르기 없음 */ }
+  else if (K.breathing > 0) {
     K.breathing -= dt;
-    if (K.lipV > 1.2 || K.deep) { dc -= 0.4; K.breathBad = true; K.pull = Math.min(1, K.pull + dt * 2); }
+    if (K.lipV > (cam.face ? 1.6 : 1.2) || K.deep) { dc -= 0.4; K.breathBad = true; K.pull = Math.min(1, K.pull + dt * 2); }
     if (K.breathing <= 0) {
       sound.breathe(true, 0.35 + K.inten * 0.4, true, 0.7);
       if (!K.breathBad) { K.bond += 0.04; if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(다시 입술이 포개진다)', '(하루가 작게 웃고는 다시 다가온다)']), 1800); } }
@@ -549,13 +746,13 @@ function kissStep(dt: number) {
   // 여운 게이지
   const g = Math.max(0, (sync - 0.72) / 0.28) * Math.min(1, K.amp / 0.4);
   const hb = K.hand ? HANDS[K.hand].bonus : 1;
-  if (K.breathing <= 0) K.bond += dt * 0.017 * g * hb * (1 + Math.min(K.inten, ready + 0.1) * 1.2);
+  if (K.breathing <= 0 && !paused) K.bond += dt * 0.017 * g * hb * (1 + Math.min(K.inten, ready + 0.1) * 1.2);
   K.bond = clamp(K.bond); K.comfort = clamp(K.comfort + dc * dt);
   K.minComfort = Math.min(K.minComfort, K.comfort);
-  K.sumSync += sync * dt; K.n += dt;
+  if (!paused) { K.sumSync += sync * dt; K.n += dt; }
   // 입술 소리 · 숨소리
   const peak = K.her > 0.93, trough = K.her < -0.93;
-  if (peak && !K.lastPeak && K.breathing <= 0) { sound.smack(K.inten, 0.35 + g * 0.8); if (g > 0.5) { K.pulse = 1; buzz(0); } }
+  if (peak && !K.lastPeak && K.breathing <= 0 && !paused) { sound.smack(K.inten, 0.35 + g * 0.8); if (g > 0.5) { K.pulse = 1; buzz(0); } }
   if (trough && !K.lastTrough && K.breathing <= 0 && K.inten > 0.25 && Math.random() < 0.5 + K.inten * 0.4) {
     K.myBreath ^= 1; sound.breathe(K.myBreath === 1, 0.25 + K.inten * 0.6, K.myBreath === 0, 0.6 / (K.tempo + 0.2));
   }
@@ -564,16 +761,15 @@ function kissStep(dt: number) {
   S.breathPh += dt * (1.2 + K.inten * 2.5);
   sound.kissMix(K.inten, K.bond);
   // UI
-  ($('kbond') as HTMLElement).style.width = (K.bond * 100) + '%';
-  const kc = $('kcomf') as HTMLElement; kc.style.width = (K.comfort * 100) + '%'; kc.classList.toggle('low', K.comfort < 0.35);
   $('deep').classList.toggle('on', K.deep);
   K.guideT += dt; if (K.guideT > 7) ($('kguide') as HTMLElement).style.opacity = '0';
-  if (K.bond >= 1) kissFinish(true);
+  if (K.bond >= 1 && !(K.ev && !K.ev.done)) kissFinish(true);
   else if (K.comfort <= 0) kissFinish(false);
 }
 async function kissFinish(ok: boolean) {
   if (S.ending) return;
   S.ending = 'kiss'; S.phase = 'end'; K.on = false; K.deep = false; hideHand();
+  qCancel?.(); $('tiltcue').classList.remove('on'); K.ev = null; K.away = 0;
   $('khud').classList.remove('on'); $('kissui').classList.remove('on');
   const q = K.n ? K.sumSync / K.n : 0;
   (S as any).kissOk = ok; (S as any).kissSync = q;
@@ -583,11 +779,23 @@ async function kissFinish(ok: boolean) {
     const t0 = performance.now();
     const anim = () => { const k = (performance.now() - t0) / 1000; flash.alpha = k < 0.8 ? k / 0.8 * 0.7 : Math.max(0.15, 0.7 - (k - 0.8) * 0.3); if (k < 4) requestAnimationFrame(anim); };
     anim();
-    await sleep(2800);
+    await sleep(1100); award(CH.kissCard);
+    await sleep(1700);
     S.her = 'LOOK';
     await line('', '……');
-    await line('하루', K.minComfort > 0.6 ? '…다음에도, 또 만나요.' : '…심장 터지는 줄 알았어요.', 2400);
+    // 미소로 답하기
+    S.smileWin = true;
+    say('', '(하루가 눈을 뜨고, 수줍게 웃는다)', 3600);
+    const smiled = await waitSmile(3600);
+    if (smiled) {
+      (S as any).smiled = true; sound.giggle(); heartsBurst(14); buzz(1); award('smile');
+      await line('하루', '…왜 웃어요. 저까지 웃기잖아요.', 2400);
+    }
+    S.smileWin = false;
+    await line('하루', K.minComfort > 0.6 ? CH.bye : '…심장 터지는 줄 알았어요.', 2400);
+    (S as any).unlockedNext = progress.unlock(CH.id + 1);
   } else {
+    award('rushed');
     S.her = 'SHY'; sound.breathe(true, 0.8, true, 0.5);
     await line('하루', '…미안해요. 조금만, 천천히 하고 싶어요.', 2600);
     await line('', '하루가 살며시 몸을 뗀다. 그래도 손은 놓지 않았다.', 2600);
@@ -595,37 +803,51 @@ async function kissFinish(ok: boolean) {
   result();
 }
 
+async function waitSmile(ms: number): Promise<boolean> {
+  if (cam.face) {
+    const t0 = performance.now(); let acc = 0, last = t0;
+    $('kguide').innerHTML = '미소로 답해 주세요 🙂'; ($('kguide') as HTMLElement).style.opacity = '1'; $('kissui').classList.add('on', 'smileonly');
+    while (performance.now() - t0 < ms) {
+      await sleep(80); const now = performance.now();
+      if (cam.smile > 0.4) acc += (now - last) / 1000; last = now;
+      if (acc > 0.5) break;
+    }
+    $('kissui').classList.remove('on', 'smileonly'); ($('kguide') as HTMLElement).style.opacity = '0';
+    return acc > 0.5;
+  }
+  return (await quickChoice(['🙂 마주 보고 웃는다', '(쑥스러워 시선을 피한다)'], ms)) === 0;
+}
 async function intro() {
   S.phase = 'intro';
   await sleep(600);
-  await line('', '첫 데이트가 끝나가는 밤, 한강.', 2600);
-  await line('', '하루가 걸음을 멈추고 당신을 바라본다.', 2600);
-  await line('하루', '오늘… 진짜 즐거웠어요.');
+  for (const l of CH.intro) await line('', l, 2600);
+  await line('하루', CH.hello);
   S.phase = 'choice';
-  const c = await choices(['저도요. 시간 가는 줄 몰랐어요.', '벌써 헤어지는 게 아쉬워요.', '배부르니까 졸리네요, 하하.']);
-  if (c === 0) { S.mood += 0.12; await line('하루', '…다행이다.'); }
-  if (c === 1) { S.mood += 0.18; await line('하루', '(작게 웃으며) …저도요.'); }
-  if (c === 2) { S.mood -= 0.14; sound.chime('cold'); await line('하루', '아… 하하. 그쵸.'); }
+  const c = await choices(CH.c1.map(o => o.label));
+  const o = CH.c1[c]; S.mood += o.mood || 0;
+  if ((o.mood || 0) < 0) sound.chime('cold');
+  await line(o.who, o.line);
   $('hud').classList.add('on');
   S.phase = 'play'; S.her = 'LOOK'; S.herT = 0; S.herDur = 3;
   say('', '그녀가 눈을 맞출 때, 천천히.', 2600);
 }
 async function choice2() {
   S.phase = 'choice'; S.holding = false; S.her = 'LOOK'; S.herT = 0;
-  await line('하루', '…왜 그렇게 봐요?');
-  const c = await choices(['예뻐서요.', '아, 아니에요. 그냥.', '(말없이 눈을 바라본다)']);
-  if (c === 0) { S.mood += 0.15; sound.chime('ok'); await line('하루', '…그런 말, 갑자기 하면 반칙이에요.'); }
-  if (c === 1) { S.mood -= 0.05; await line('하루', '…그래요?'); }
+  await line('하루', CH.q2);
+  const c = await choices(CH.c2.map(o => o.label));
+  const o = CH.c2[c];
+  if (c === 0) { S.mood += o.mood || 0; sound.chime('ok'); await line(o.who, o.line); }
+  if (c === 1) { S.mood += o.mood || 0; await line(o.who, o.line); }
   if (c === 2) {
-    if (S.mood > 0.55) { S.mood += 0.12; sound.chime('ok'); await line('', '(하루도 피하지 않고 당신을 바라본다)'); }
+    if (S.mood > 0.55) { S.mood += o.mood || 0; sound.chime('ok'); await line(o.who, o.line); }
     else { S.tension += 0.3; await line('하루', '어… 조금 부담스러워요.'); }
   }
   S.mood = clamp(S.mood);
   if (S.phase === 'choice') { S.phase = 'play'; S.herT = 0; S.herDur = 2.4; }
 }
-function heartsBurst() {
+function heartsBurst(n = 26) {
   const W = app.screen.width, H = app.screen.height;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < n; i++) {
     const h = new PIXI.Sprite(heartTex); h.anchor.set(0.5); h.tint = pick([0xff8fb0, 0xffc0d4, 0xffffff, 0xffb3a0]); h.blendMode = PIXI.BLEND_MODES.ADD;
     const sz = 10 + Math.random() * 26; h.width = h.height = sz;
     h.position.set(W * (0.2 + Math.random() * 0.6), H * (0.7 + Math.random() * 0.4));
@@ -663,6 +885,7 @@ async function endPush() {
   anim();
   await sleep(900);
   await line('', '하루가 당신을 밀어내고 뒷걸음질 친다.', 2400);
+  award('push');
   await line('하루', '…미안해요. 오늘은 먼저 갈게요.', 2400);
   result();
 }
@@ -670,6 +893,7 @@ async function endCold() {
   if (!endBase('cold')) return;
   sound.chime('cold');
   S.her = 'SHY';
+  award('cold');
   await line('하루', '…시간이 늦었네요. 슬슬 들어갈까요?', 2600);
   await line('', '분위기는 그렇게, 조용히 식어 버렸다.', 2400);
   result();
@@ -681,11 +905,11 @@ function result() {
   const kOk = (S as any).kissOk, kSync = (S as any).kissSync || 0;
   if (k === 'kiss') {
     const kiss = kOk === undefined ? S.approach : kSync * 100 * 0.45 + K.minComfort * 100 * 0.3 + K.maxInten * 15 + K.used.size * 2.5;
-    const sc = (S.approach || approachScore()) * 0.4 + kiss * 0.6 - (kOk === false ? 25 : 0);
+    const sc = (S.approach || approachScore()) * 0.4 + kiss * 0.6 - (kOk === false ? 25 : 0) + ((S as any).smiled ? 4 : 0);
     gradeS = sc >= 82 ? 'S' : sc >= 70 ? 'A' : sc >= 56 ? 'B' : 'C';
   }
   $('rtag').textContent = k === 'kiss' ? (kOk === false ? 'ALMOST' : 'SUCCESS') : 'GAME OVER';
-  $('rtitle').textContent = k === 'kiss' ? (kOk === false ? '서두른 키스' : '첫 키스') : k === 'push' ? '거절당했다' : '분위기가 식었다';
+  $('rtitle').textContent = k === 'kiss' ? (kOk === false ? '서두른 키스' : (S as any).smiled ? '웃음이 번진 밤' : CARDS.find(c => c.id === CH.kissCard)!.title) : k === 'push' ? '거절당했다' : '분위기가 식었다';
   $('rgrade').textContent = gradeS;
   $('rline').textContent = k === 'kiss' && kOk === false ? '마음은 통했지만, 조금 서둘렀어요.' : k === 'kiss' ? (gradeS === 'S' ? '완벽한 타이밍. 그녀도 오늘 밤을 오래 기억할 거예요.' : '설레는 밤이었어요.') : k === 'push' ? '서두르는 마음이 그녀를 놀라게 했어요.' : '망설이는 사이, 순간이 지나가 버렸어요.';
   $('s1').textContent = String(moodP); $('s2').textContent = String(Math.round(Math.min(care, (K.n ? K.minComfort : 1) * 100))); $('s3').textContent = K.n ? Math.round(kSync * 100) + '%' : '–';
@@ -693,10 +917,24 @@ function result() {
     : k === 'cold' ? '팁 · 그녀가 눈을 맞추는 순간이 기회예요. 그때 조금씩 다가가세요.'
       : kOk === false ? '팁 · 그녀가 숨을 고를 때는 멈추고, 여운이 충분히 쌓인 뒤에 깊게 하세요.'
         : S.misses ? '팁 · 그녀가 눈을 감으면, 망설이지 말고 다가가세요.' : '팁 · 손을 다른 곳에 두거나, 리듬을 더 정확히 맞춰 보세요.';
+  // 이번에 얻은 추억
+  const rc = $('rcards'); rc.innerHTML = '';
+  for (const id of run.cards) {
+    const cd = CARDS.find(c => c.id === id); if (!cd) continue;
+    const d = document.createElement('div'); d.className = 'card' + (newCards.has(id) ? ' new' : '');
+    const img = album.data[id]?.img; d.innerHTML = (img ? `<img src="${img}" alt="">` : '<div class="ph">♡</div>') + `<span>${cd.title}</span>`;
+    rc.appendChild(d);
+  }
+  rc.hidden = !run.cards.length;
+  const nx = $('rnext') as HTMLButtonElement;
+  nx.hidden = !(k === 'kiss' && kOk !== false && CH.id < CHAPTERS.length);
+  nx.textContent = (S as any).unlockedNext ? `새 이야기 열림 · ${CHAPTERS[CH.id].title} →` : `다음 이야기 · ${CHAPTERS[CH.id]?.title} →`;
   $('result').classList.add('on');
 }
 function reset() {
   Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, rot: 0, moodShown: 0.42 });
+  qCancel?.(); $('tiltcue').classList.remove('on'); run.cards = []; newCards.clear(); S.smileWin = false; (S as any).smiled = false; (S as any).unlockedNext = false;
+  Object.assign(S, { camHold: false, touchHold: false, startleCD: 0 }); if (cam.error) cam.error = '';
   flash.alpha = 0; hearts.removeChildren(); K = K0(); hv.loc = ''; handSpr.alpha = 0; S.kb = 0; (S as any).kissOk = undefined; (S as any).kissSync = 0;
   document.querySelectorAll('#hands button').forEach(b => b.classList.remove('on'));
   $('khud').classList.remove('on'); $('kissui').classList.remove('on');
@@ -707,12 +945,18 @@ function reset() {
 const isUI = (e: Event) => !!(e.target as HTMLElement).closest('button, .screen.on, #choices');
 window.addEventListener('pointerdown', e => {
   if (isUI(e)) return;
-  if (S.phase === 'play') { S.holding = true; e.preventDefault(); }
-  if (K.on && !K.drag) { K.drag = true; dragId = e.pointerId; K.dragY0 = e.clientY; K.lip0 = K.lip; e.preventDefault(); }
+  if (S.phase === 'play') { S.holding = true; S.touchHold = true; e.preventDefault(); }
+  if (K.on && !K.drag) { K.drag = true; dragId = e.pointerId; K.dragY0 = e.clientY; dragX0 = e.clientX; K.lip0 = K.lip; e.preventDefault(); }
 });
-let dragId = -1;
-window.addEventListener('pointermove', e => { if (K.on && K.drag && e.pointerId === dragId) K.lipTarget = clamp(K.lip0 + (K.dragY0 - e.clientY) / (window.innerHeight * 0.13), -1, 1); });
-const up = (e?: PointerEvent) => { S.holding = false; if (!e || e.pointerId === dragId) { K.drag = false; dragId = -1; } };
+let dragId = -1, dragX0 = 0;
+window.addEventListener('pointermove', e => {
+  if (!(K.on && K.drag && e.pointerId === dragId)) return;
+  K.lipTarget = clamp(K.lip0 + (K.dragY0 - e.clientY) / (window.innerHeight * 0.13), -1, 1);
+  // 고개 기울이기 이벤트: 카메라가 없으면 옆으로 밀기
+  const ev = K.ev;
+  if (ev?.type === 'tilt' && !ev.done && !cam.face && Math.abs(e.clientX - dragX0) > 45) { if (Math.sign(e.clientX - dragX0) === -ev.dir) ev.acc = 99; else ev.dx = 99; }
+});
+const up = (e?: PointerEvent) => { S.touchHold = false; S.holding = S.camHold && cam.face; if (!e || e.pointerId === dragId) { K.drag = false; dragId = -1; } };
 window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('blur', () => { up(); K.deep = false; });
 window.addEventListener('keydown', e => {
   if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && S.phase === 'play') { S.holding = true; e.preventDefault(); }
@@ -720,6 +964,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'ArrowUp' || e.code === 'KeyW') { K.keyU = true; e.preventDefault(); }
     if (e.code === 'ArrowDown' || e.code === 'KeyS') { K.keyD = true; e.preventDefault(); }
     if (e.code === 'Space' || e.code === 'ShiftLeft') { K.deep = true; e.preventDefault(); }
+    if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && K.ev?.type === 'tilt' && !K.ev.done) { if ((e.code === 'ArrowRight' ? 1 : -1) === -K.ev.dir) K.ev.acc = 99; else K.ev.dx = 99; }
     const hk: Record<string, Hand> = { Digit1: 'cheek', Digit2: 'hair', Digit3: 'neck', Digit4: 'waist' };
     if (hk[e.code] && !e.repeat) setHand(hk[e.code]);
   }
@@ -735,7 +980,7 @@ const deepBtn = $('deep');
 deepBtn.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); K.deep = true; try { deepBtn.setPointerCapture(e.pointerId); } catch { /* 무시 */ } });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) deepBtn.addEventListener(ev, () => { K.deep = false; });
 const camBtn = $('camtog') as HTMLButtonElement;
-const camLabel = () => { camBtn.textContent = cam.enabled ? '📷 카메라로 입술 조작: 켜짐' : '📷 카메라로 입술 조작: 꺼짐'; camBtn.setAttribute('aria-pressed', String(cam.enabled)); };
+const camLabel = () => { camBtn.textContent = cam.enabled ? '📷 카메라 조작: 켜짐' : '📷 카메라 조작: 꺼짐'; camBtn.setAttribute('aria-pressed', String(cam.enabled)); buildTitle(); };
 cam.init().then(() => { camBtn.hidden = !cam.supported; camLabel(); });
 camBtn.addEventListener('click', async () => {
   cam.setEnabled(!cam.enabled); camLabel();
@@ -745,18 +990,49 @@ camBtn.addEventListener('click', async () => {
   if (cam.error) { camBtn.textContent = '📷 ' + cam.error; cam.setEnabled(false); camBtn.setAttribute('aria-pressed', 'false'); }
 });
 (window as any).__cam = cam; (window as any).__fps = () => app.ticker.FPS;
-$('start').addEventListener('click', () => { sound.start(); $('title').classList.remove('on'); intro(); });
-$('retry').addEventListener('click', () => { $('result').classList.remove('on'); reset(); sound.start(); intro(); });
+function buildTitle() {
+  const box = $('chapters'); box.innerHTML = '';
+  CHAPTERS.forEach((c, i) => {
+    const b = document.createElement('button'); const lock = c.id > progress.unlocked;
+    b.className = 'chap' + (i === CHAPTERS.indexOf(CH) ? ' sel' : ''); b.disabled = lock;
+    b.innerHTML = `<small>${c.id}장</small><b>${lock ? '🔒 ' : ''}${c.title}</b><span>${lock ? '이전 이야기를 성공하면 열려요' : c.sub}</span>`;
+    b.addEventListener('click', () => { setChapter(i); buildTitle(); sound.start(); sound.setWeather(CH.weather); });
+    box.appendChild(b);
+  });
+  $('albumbtn').textContent = `추억 앨범 ${album.count()}/${CARDS.length}`;
+  $('tdesc').innerHTML = CH.intro.join('<br>');
+  $('rule1').innerHTML = cam.enabled ? '<b>다가가기</b><span>얼굴을 화면에 천천히 가까이 하세요. 확 들이대면 놀라요.</span>' : '<b>누르기</b><span>화면(또는 스페이스)을 누르고 있으면 다가갑니다.</span>';
+}
+function buildAlbum() {
+  const g = $('agrid'); g.innerHTML = '';
+  for (const c of CARDS) {
+    const d = document.createElement('div'); const got = album.data[c.id];
+    d.className = 'card' + (got ? '' : ' locked');
+    d.innerHTML = (got?.img ? `<img src="${got.img}" alt="">` : `<div class="ph">${got ? '♡' : '?'}</div>`) + `<span>${got ? c.title : '???'}</span><small>${c.desc}</small>`;
+    g.appendChild(d);
+  }
+  $('acount').textContent = `${album.count()} / ${CARDS.length}`;
+}
+const startGame = () => { sound.start(); sound.setWeather(CH.weather); $('title').classList.remove('on'); reset(); intro(); };
+$('start').addEventListener('click', startGame);
+$('retry').addEventListener('click', () => { $('result').classList.remove('on'); startGame(); });
+$('rnext').addEventListener('click', () => { $('result').classList.remove('on'); setChapter(Math.min(CHAPTERS.length - 1, CH.id)); startGame(); });
+$('rhome').addEventListener('click', () => { $('result').classList.remove('on'); reset(); S.phase = 'title'; S.dist = 0; buildTitle(); $('title').classList.add('on'); });
+$('albumbtn').addEventListener('click', () => { buildAlbum(); $('title').classList.remove('on'); $('album').classList.add('on'); });
+$('aclose').addEventListener('click', () => { $('album').classList.remove('on'); buildTitle(); $('title').classList.add('on'); });
 $('mute').addEventListener('click', () => { sound.start(); sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? '×' : '♪'; });
 
 // ───────────────── 메인 루프 ─────────────────
 app.ticker.add(() => {
-  const dt = Math.min(0.05, app.ticker.deltaMS / 1000);
+  const dt = Math.min(0.05, app.ticker.deltaMS / 1000) * ((window as any).__ts || 1);
   S.t += dt;
+  cam.tick();
+  const camWant = cam.enabled && !cam.error && (S.phase === 'play' || S.phase === 'choice' || S.phase === 'kiss' || S.smileWin);
+  if (camWant && !cam.active) cam.start(); else if (!camWant && cam.active && !cam.starting) cam.stop();
   step(dt);
   kissStep(dt);
   updateMyLips(dt);
-  if (cam.active && !K.on) cam.stop();
+  weather(dt);
   faceTargets(dt);
   camera(dt);
   hud();
@@ -779,10 +1055,11 @@ app.ticker.add(() => {
     charLayer.addChild(model);
     $('loading').remove();
     S.phase = 'title';
+    setChapter(Math.min(progress.unlocked, CHAPTERS.length) - 1); buildTitle();
     $('title').classList.add('on');
   } catch (e) {
     console.error(e);
     $('loading').textContent = '모델을 불러오지 못했습니다: ' + e;
   }
 })();
-(window as any).__dbg = { S, endKiss, endPush, endCold, startKiss, setHand, get model() { return model; } };
+(window as any).__dbg = { S, endKiss, endPush, endCold, startKiss, setHand, evStart, setChapter, buildTitle, album, get model() { return model; } };

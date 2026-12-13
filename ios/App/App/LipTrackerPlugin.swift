@@ -61,12 +61,29 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         lastEmit = now
         let b = face.blendShapes
         func v(_ k: ARFaceAnchor.BlendShapeLocation) -> Double { b[k]?.doubleValue ?? 0 }
+        // 머리 기울기: 얼굴 x축(얼굴의 왼쪽 방향)이 중력 기준으로 얼마나 올라갔는지.
+        // 사용자가 자기 오른쪽으로 고개를 기울이면 +
+        let fx = face.transform.columns.0
+        let tilt = asin(Double(max(-1, min(1, fx.y)))) * 180 / .pi
+        // 카메라와 얼굴 사이 거리 (m)
+        var dist = 0.0
+        if let cam = session.currentFrame?.camera.transform {
+            let a = face.transform.columns.3, c = cam.columns.3
+            let dx = Double(a.x - c.x), dy = Double(a.y - c.y), dz = Double(a.z - c.z)
+            dist = (dx * dx + dy * dy + dz * dz).squareRoot()
+        }
         notifyListeners("lip", data: [
             "face": face.isTracked,
             "jaw": v(.jawOpen),
             "close": v(.mouthClose),
             "pucker": v(.mouthPucker),
-            "funnel": v(.mouthFunnel)
+            "funnel": v(.mouthFunnel),
+            "blinkL": v(.eyeBlinkLeft),
+            "blinkR": v(.eyeBlinkRight),
+            "smileL": v(.mouthSmileLeft),
+            "smileR": v(.mouthSmileRight),
+            "tilt": tilt,
+            "dist": dist
         ])
     }
 

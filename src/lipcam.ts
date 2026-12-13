@@ -2,7 +2,7 @@
 // 입을 벌리거나 오므리는 정도를 -1..1 의 "입술 위치"로 바꿔 준다.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-interface LipData { face: boolean; jaw: number; close: number; pucker: number; funnel: number }
+interface LipData { face: boolean; jaw: number; close: number; pucker: number; funnel: number; blinkL?: number; blinkR?: number; smileL?: number; smileR?: number; tilt?: number; dist?: number }
 interface LipTrackerPlugin {
   isSupported(): Promise<{ supported: boolean }>;
   start(): Promise<void>;
@@ -21,6 +21,14 @@ export const cam = {
   face: false,         // 최근 0.4초 안에 얼굴이 보였는지
   value: 0,            // -1(다문 입) .. 1(벌린 입)
   pucker: 0,           // 0..1 입술 내밀기
+  eyes: 0,             // 0..1 눈 감은 정도
+  smile: 0,            // 0..1 미소
+  tilt: 0,             // 도(°), 사용자가 자기 오른쪽으로 기울이면 +
+  dist: 0,             // 카메라-얼굴 거리 (m)
+  base: 0,             // 기준 거리 (m)
+  lean: 0,             // 0..1 기준보다 얼마나 다가왔는지
+  leanV: 0,            // 다가오는 속도 (m/s)
+  starting: false,
   raw: 0,
   lastSeen: 0,
   lo: 0.05, hi: 0.35,  // 자동 보정 범위
@@ -37,14 +45,16 @@ export const cam = {
     try { localStorage.setItem('lipcam', this.enabled ? '1' : '0'); } catch { /* 무시 */ }
   },
   async start() {
-    if (!this.enabled || this.active) return;
-    this.error = ''; this.face = false; this.lo = 0.05; this.hi = 0.35;
+    if (!this.enabled || this.active || this.starting) return;
+    this.starting = true;
+    this.error = ''; this.face = false; this.lo = 0.05; this.hi = 0.35; this.base = 0; this.dist = 0; this.lean = 0; this.leanV = 0;
     try {
       this.handles.push(await LipTracker.addListener('lip', d => this.onData(d)));
       this.handles.push(await LipTracker.addListener('lipError', e => { this.error = e.message; }));
       await LipTracker.start();
-      this.active = true;
+      this.active = true; this.starting = false;
     } catch (e: any) {
+      this.starting = false;
       this.error = e?.code === 'DENIED' ? '카메라 권한이 꺼져 있어요 (설정 > 첫 키스)' : '카메라를 켤 수 없어요';
       await this.stop();
     }
@@ -70,7 +80,23 @@ export const cam = {
     const range = Math.max(0.12, this.hi - this.lo);
     const n = clamp((s - this.lo) / range);
     this.value = n * 2 - 1;
+    const k = Math.min(1, dt * 10);
+    this.eyes += (((d.blinkL ?? 0) + (d.blinkR ?? 0)) / 2 - this.eyes) * k;
+    this.smile += (((d.smileL ?? 0) + (d.smileR ?? 0)) / 2 - this.smile) * k;
+    this.tilt += ((d.tilt ?? 0) - this.tilt) * k;
+    const nd = d.dist ?? 0;
+    if (nd > 0.08) {
+      if (!this.dist) this.dist = nd;
+      const prev = this.dist;
+      this.dist += (nd - this.dist) * Math.min(1, dt * 8);
+      this.leanV += ((prev - this.dist) / Math.max(dt, 0.016) - this.leanV) * Math.min(1, dt * 6);
+      // 기준 거리: 처음 값, 이후 멀어지면 따라감 (가까워지는 건 다가감으로 간주)
+      if (!this.base || this.dist > this.base) this.base = this.dist;
+      else this.base += (this.dist - this.base) * dt * 0.02;
+      this.lean = clamp((this.base - this.dist) / 0.07);
+    }
   },
+  recalib() { this.base = this.dist; this.lean = 0; },
   tick() {
     this.face = this.active && performance.now() - this.lastSeen < 400;
   },
