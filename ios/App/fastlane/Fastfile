@@ -35,11 +35,10 @@ platform :ios do
       project: "App.xcodeproj",
       scheme: "App",
       configuration: "Release",
-      export_method: "app-store",
+      export_method: "app-store-connect",
       clean: true,
       output_directory: "build",
       xcargs: auth,
-      export_xcargs: auth,
       export_team_id: team_id
     )
 
