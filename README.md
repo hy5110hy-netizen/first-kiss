@@ -61,3 +61,9 @@ Live2D Cubism Core는 Live2D Proprietary Software License를 따릅니다.
 - 영상은 저장하거나 전송하지 않습니다. 앱스토어에 출시할 때는 앱 개인정보 항목과 심사 메모에 얼굴 데이터 사용 목적을 적어야 합니다.
 - 파일: `ios/App/App/LipTrackerPlugin.swift`, `MainViewController.swift`, `src/lipcam.ts`
 - Face ID가 없는 기기(iPhone SE 등)에서는 버튼이 표시되지 않습니다.
+
+## v0.4.1 키스 조작 개선
+
+- 오른쪽 리듬 바를 없앴습니다. 이제 **하루의 입술을 따라 열고 닫으면** 됩니다.
+- 내 입술이 반투명하게 겹쳐 보이고, 리듬이 잘 맞으면 분홍빛으로 빛납니다.
+- 내 입술 움직임에 하루가 반응합니다. 입술이 같이 열리고, 고개가 따라오고, 내밀면 같이 오므리고, 잘 맞으면 미소 짓습니다.

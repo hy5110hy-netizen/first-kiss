@@ -77,7 +77,12 @@ const edge = new PIXI.Sprite(PIXI.Texture.from(vignetteCanvas())); edge.blendMod
 const flash = new PIXI.Sprite(PIXI.Texture.WHITE); flash.tint = 0xffd6e4; flash.alpha = 0;
 const hearts = new PIXI.Container();
 const handGlow = new PIXI.Sprite(softTex); handGlow.anchor.set(0.5); handGlow.tint = 0xffc4a8; handGlow.blendMode = PIXI.BLEND_MODES.ADD; handGlow.alpha = 0;
-app.stage.addChild(keyLight, rimCool, vig, edge, handGlow, hearts, flash);
+// 내 입술 (반투명 오버레이)
+const lipLayer = new PIXI.Container(); lipLayer.alpha = 0;
+const myLipsGlow = new PIXI.Graphics(); myLipsGlow.filters = [new PIXI.filters.BlurFilter(12, 3)];
+const myLips = new PIXI.Graphics(); myLips.filters = [new PIXI.filters.BlurFilter(2.5, 2)];
+lipLayer.addChild(myLipsGlow, myLips);
+app.stage.addChild(keyLight, rimCool, vig, edge, lipLayer, handGlow, hearts, flash);
 
 // ───────────────── 상태 ─────────────────
 type Her = 'LOOK' | 'SHY' | 'AWAY' | 'CLOSED';
@@ -115,7 +120,7 @@ function ring(x: number, y: number, r: number, tint = 0xffd0dc) {
   const g = new PIXI.Sprite(ringTex); g.anchor.set(0.5); g.position.set(x, y); g.width = g.height = r; g.tint = tint; g.blendMode = PIXI.BLEND_MODES.ADD; g.alpha = 0.9;
   (g as any).life = 0; (g as any).r0 = r; handLayer.addChild(g); rings.push(g);
 }
-const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0 });
+const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0 });
 let K = K0();
 const herHist: [number, number][] = [];
 (window as any).__K = () => K;
@@ -266,6 +271,11 @@ function faceTargets(dt: number) {
     T.ParamTere = 1; T.ParamBrowY = 0.35 + I * 0.4 + tf * 0.3; T.ParamBrowAngle = 0.6 + I * 0.2; T.ParamBrowForm = 0.5 + I * 0.3 - pl * 1.4;
     T.ParamMouthForm = 0.2 - r * (0.35 + I * 0.2) - pl * 0.5 + tf * 0.2;
     T.ParamBodyAngleX = (K.hand === 'waist' ? 5 : 0) + Math.sin(t * 0.6) * I * 2; T.ParamBodyAngleZ = K.hand === 'waist' ? -4 : 0;
+    // 내 입술에 반응: 같이 눌리고, 내밀면 같이 오므리고, 잘 맞으면 미소
+    const me = K.lip * 0.5 + 0.5, pk = cam.face ? cam.pucker : 0;
+    T.ParamAngleY += (me - 0.5) * 4; T.ParamAngleZ -= (me - 0.5) * 2;
+    T.ParamMouthForm += -pk * 0.6 + K.glow * 0.25;
+    T.ParamEyeSmile += K.glow * 0.3; T.ParamBrowY += K.glow * 0.15;
   }
   if (S.ending === 'push') { T.ParamAngleX = side * 30; T.ParamBodyAngleX = side * 10; T.ParamBrowForm = -1; T.ParamMouthForm = -1; T.ParamTear = 0.6; T.ParamEyeOpen = 1; }
   if (S.ending === 'kiss' && S.her === 'LOOK') { T.ParamMouthForm = 1; T.ParamEyeSmile = 0.8; T.ParamEyeOpen = 0.5; T.ParamTere = 1; }
@@ -280,6 +290,41 @@ function faceTargets(dt: number) {
   S.blink = Math.max(0, S.blink - dt);
   S.breathPh += dt * (1.6 + S.tension * 3.2 + d * 1.6);
 }
+function drawLips(g: PIXI.Graphics, w: number, open: number, pucker: number, color: number, a: number) {
+  g.clear();
+  const ww = w * (1 - pucker * 0.32 - open * 0.08), gap = w * (0.015 + open * 0.2), r = pucker;
+  const cw = ww / 2, up = w * (0.15 + r * 0.03), lo = w * (0.2 + r * 0.05);
+  // 윗입술 (큐피드 활 모양)
+  g.beginFill(color, a);
+  g.moveTo(-cw, 0);
+  g.bezierCurveTo(-cw * 0.6, -up * 0.5, -cw * 0.35, -up * 1.05, -cw * 0.14, -up);
+  g.quadraticCurveTo(0, -up * 0.72, cw * 0.14, -up);
+  g.bezierCurveTo(cw * 0.35, -up * 1.05, cw * 0.6, -up * 0.5, cw, 0);
+  g.quadraticCurveTo(0, -gap - up * 0.05 + w * 0.02, -cw, 0);
+  g.endFill();
+  // 아랫입술
+  g.beginFill(color, a * 0.92);
+  g.moveTo(-cw * 0.96, w * 0.01);
+  g.quadraticCurveTo(0, gap + w * 0.01, cw * 0.96, w * 0.01);
+  g.bezierCurveTo(cw * 0.7, gap + lo * 0.95, -cw * 0.7, gap + lo * 0.95, -cw * 0.96, w * 0.01);
+  g.endFill();
+  // 입술 사이 그림자
+  if (open > 0.08) { g.beginFill(0x7a2442, a * 0.3 * Math.min(1, open * 2)); g.drawEllipse(0, gap * 0.35, cw * 0.62, gap * 0.45); g.endFill(); }
+}
+function updateMyLips(dt: number) {
+  const want = K.on && S.kb > 0.5 ? 1 : 0;
+  lipLayer.alpha += (want - lipLayer.alpha) * (1 - Math.exp(-dt * 4));
+  if (lipLayer.alpha < 0.01 || !model) return;
+  const w = face.h * model.scale.y * 0.34;
+  const open = clamp(K.lip * 0.5 + 0.5), pk = cam.face ? cam.pucker : 0.25;
+  const good = clamp((K.sync - 0.78) / 0.2) * Math.min(1, K.amp / 0.35 + 0.3);
+  K.glow += (good - K.glow) * (1 - Math.exp(-dt * 6));
+  const col = K.glow > 0.5 ? 0xff7fa8 : K.glow > 0.2 ? 0xf5a9c4 : 0xe6dcff;
+  drawLips(myLips, w, open, pk, col, 0.3 + K.glow * 0.14);
+  drawLips(myLipsGlow, w * 1.05, open, pk, 0xff5c93, K.glow * 0.32);
+  lipLayer.position.set(model.position.x, model.position.y + face.h * model.scale.y * 0.088);
+  lipLayer.rotation = model.rotation * 0.5;
+}
 function applyParams() {
   if (!core) return;
   const b = S.blink > 0 ? Math.abs(S.blink - 0.08) / 0.08 : 1;
@@ -292,7 +337,8 @@ function applyParams() {
   v('ParamTere', P.ParamTere); v('ParamTear', P.ParamTear);
   v('ParamMouthForm', clamp(P.ParamMouthForm, -1, 1));
   const talk = S.talk > 0 ? clamp(0.25 + 0.35 * Math.sin(S.t * 17) * Math.sin(S.t * 5.3 + 1)) : 0;
-  const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.06 + (K.her * 0.5 + 0.5) * (0.1 + K.inten * 0.5) + K.touchFx * 0.12) : 0;
+  // 하루 입술: 그녀의 리듬(따라 할 신호) + 내 입술에 끌려 같이 열림
+  const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.04 + (K.her * 0.5 + 0.5) * (0.28 + K.inten * 0.4) + (K.lip * 0.5 + 0.5) * 0.22 + K.touchFx * 0.12) : 0;
   v('ParamMouthOpenY', Math.max(talk, kissMouth));
   for (const s of ['L', 'R']) { v(`ParamBrow${s}Y`, P.ParamBrowY); v(`ParamBrow${s}Angle`, P.ParamBrowAngle); v(`ParamBrow${s}Form`, clamp(P.ParamBrowForm, -1, 1)); }
   v('ParamBodyAngleX', P.ParamBodyAngleX + Math.sin(S.t * 0.5) * 1.2); v('ParamBodyAngleZ', P.ParamBodyAngleZ);
@@ -425,7 +471,7 @@ function startKiss() {
   K = K0(); K.on = true; K.herPh = -Math.PI / 2; herHist.length = 0;
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
-  $('kguide').innerHTML = cam.enabled ? '그녀 입술의 리듬(분홍 점)에 맞춰<br>입을 천천히 벌렸다 오므려 보세요' : '그녀 입술의 리듬(분홍 점)에 맞춰<br>화면을 위아래로 드래그하세요';
+  $('kguide').innerHTML = cam.enabled ? '하루의 입술을 따라 천천히 열고 닫아 보세요<br>잘 맞으면 내 입술이 분홍빛으로 물들어요' : '하루의 입술을 따라 화면을 위아래로 드래그하세요<br>잘 맞으면 내 입술이 분홍빛으로 물들어요';
   if (cam.enabled) cam.start();
   sound.smack(0.15, 1.3); sound.chime('soft'); buzz(2); setTimeout(() => sound.sigh(0.5), 700);
   const t0 = performance.now();
@@ -518,8 +564,6 @@ function kissStep(dt: number) {
   S.breathPh += dt * (1.2 + K.inten * 2.5);
   sound.kissMix(K.inten, K.bond);
   // UI
-  ($('rher') as HTMLElement).style.top = (50 - K.her * 40) + '%';
-  ($('rme') as HTMLElement).style.top = (50 - K.lip * 40) + '%';
   ($('kbond') as HTMLElement).style.width = (K.bond * 100) + '%';
   const kc = $('kcomf') as HTMLElement; kc.style.width = (K.comfort * 100) + '%'; kc.classList.toggle('low', K.comfort < 0.35);
   $('deep').classList.toggle('on', K.deep);
@@ -711,6 +755,7 @@ app.ticker.add(() => {
   S.t += dt;
   step(dt);
   kissStep(dt);
+  updateMyLips(dt);
   if (cam.active && !K.on) cam.stop();
   faceTargets(dt);
   camera(dt);

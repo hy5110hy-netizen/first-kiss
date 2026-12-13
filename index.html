@@ -81,12 +81,6 @@
   #hands button.on { border-color: #ffb3c8; background: rgba(255,120,160,.35); box-shadow: 0 0 16px rgba(255,140,180,.5); }
   #hands button.no { animation: nope .35s; }
   @keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-  #rhythm { position: absolute; right: max(16px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); width: 34px; height: min(230px, 34vh); border-radius: 17px; border: 1px solid var(--line); background: rgba(22,16,44,.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  #rhythm i { position: absolute; left: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; }
-  #rher { background: rgba(255,143,176,.55); box-shadow: 0 0 14px #ff8fb0; }
-  #rme { background: #fff; box-shadow: 0 0 10px rgba(255,255,255,.8); width: 12px !important; height: 12px !important; margin: -6px 0 0 -6px !important; }
-  #rhythm b { position: absolute; left: -6px; right: -6px; top: 50%; height: 1px; background: var(--line); }
-  #rhythm small { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--soft); white-space: nowrap; }
   #deep { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); pointer-events: auto; min-width: 150px; min-height: 52px; padding: 12px 24px; border-radius: 999px; border: 1px solid rgba(255,190,210,.45); background: rgba(40,20,60,.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; touch-action: none; }
   #deep.on { background: linear-gradient(135deg, rgba(255,120,160,.6), rgba(170,100,255,.5)); box-shadow: 0 0 24px rgba(255,120,170,.55); }
   #deep small { display: block; font-size: 11px; color: var(--soft); margin-top: 2px; }
@@ -95,8 +89,8 @@
   #camst { position: absolute; left: max(16px, env(safe-area-inset-left)); top: calc(max(14px, env(safe-area-inset-top)) + 70px); font-size: 12px; padding: 6px 10px; border-radius: 999px; background: rgba(22,16,44,.55); border: 1px solid var(--line); color: var(--soft); white-space: nowrap; }
   #camst.ok { color: #ffd2e0; border-color: rgba(255,190,210,.5); }
   #camst.ok::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff6f9f; margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 6px #ff6f9f; }
-  #kguide { position: absolute; left: 50%; top: calc(max(14px, env(safe-area-inset-top)) + 70px); transform: translateX(-50%); font-size: 13px; color: var(--soft); text-align: center; width: min(420px, 80vw); line-height: 1.6; text-shadow: 0 1px 8px rgba(0,0,0,.8); transition: opacity .6s; }
-  @media (orientation: landscape) and (max-height: 520px) { #deep { left: auto; right: max(64px, calc(env(safe-area-inset-right) + 56px)); transform: none; bottom: max(14px, env(safe-area-inset-bottom)); } #rhythm { top: 42%; height: 46vh; } #kguide { display: none; } }
+  #kguide { position: absolute; left: 50%; top: calc(max(14px, env(safe-area-inset-top)) + 108px); transform: translateX(-50%); font-size: 13px; color: var(--soft); text-align: center; width: min(420px, 80vw); line-height: 1.6; text-shadow: 0 1px 8px rgba(0,0,0,.8); transition: opacity .6s; }
+  @media (orientation: landscape) and (max-height: 520px) { #deep { left: auto; right: max(64px, calc(env(safe-area-inset-right) + 56px)); transform: none; bottom: max(14px, env(safe-area-inset-bottom)); } #kguide { display: none; } }
   @media (max-width: 520px) { #hands button { width: 56px; } #deep { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 4px); } }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--soft); font-size: 14px; letter-spacing: .1em; }
 </style>
@@ -129,7 +123,6 @@
     <button data-h="neck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="7" r="4"/><path d="M10 11v3c-3 .5-5 2.5-6 6M14 11v3c3 .5 5 2.5 6 6"/></svg>목덜미</button>
     <button data-h="waist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3c0 5-2 7-2 10s2 5 2 8M16 3c0 5 2 7 2 10s-2 5-2 8M3 13c3 1 6 1.5 9 1.5S18 14 21 13"/></svg>허리</button>
   </div>
-  <div id="rhythm"><b></b><i id="rher"></i><i id="rme"></i><small>리듬</small></div>
   <button id="deep">깊게<small>꾹 누르기</small></button>
 </div>
 

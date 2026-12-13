@@ -20,6 +20,7 @@ export const cam = {
   active: false,       // 지금 카메라가 돌고 있는지
   face: false,         // 최근 0.4초 안에 얼굴이 보였는지
   value: 0,            // -1(다문 입) .. 1(벌린 입)
+  pucker: 0,           // 0..1 입술 내밀기
   raw: 0,
   lastSeen: 0,
   lo: 0.05, hi: 0.35,  // 자동 보정 범위
@@ -62,6 +63,7 @@ export const cam = {
     // 입 벌림 + 입술 내밀기를 섞어 "입술 움직임" 한 값으로
     const s = d.jaw + d.funnel * 0.5 + d.pucker * 0.3 - d.close * 0.2;
     this.raw = s;
+    this.pucker += (Math.min(1, d.pucker + d.funnel * 0.6) - this.pucker) * Math.min(1, dt * 12);
     // 사람마다 입 크기가 달라서 최근 범위로 자동 보정 (범위는 천천히 좁혀짐)
     this.lo = Math.min(s, this.lo + (s - this.lo) * dt * 0.15);
     this.hi = Math.max(s, this.hi + (s - this.hi) * dt * 0.15);
