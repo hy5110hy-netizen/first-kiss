@@ -5,6 +5,7 @@ import mocURL from './assets/Haru.moc3?url';
 const mocBuf = (() => { const b64 = mocURL.split(',')[1]; const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; })();
 (Live2DLoader as any).middlewares.unshift((ctx: any, next: any) => { if (String(ctx.url).endsWith('.moc3')) { ctx.result = mocBuf.slice(0); return Promise.resolve(); } return next(); });
 import { Sound } from './audio';
+import { cam } from './lipcam';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 const native = Capacitor.isNativePlatform();
@@ -116,6 +117,7 @@ function ring(x: number, y: number, r: number, tint = 0xffd0dc) {
 }
 const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0 });
 let K = K0();
+const herHist: [number, number][] = [];
 (window as any).__K = () => K;
 
 // 부드럽게 보간되는 파라미터
@@ -420,9 +422,11 @@ function startKiss() {
   if (S.ending || K.on) return;
   S.approach = approachScore();
   S.phase = 'kiss'; S.holding = false; S.her = 'CLOSED'; S.herDur = 1e9; S.dist = 1;
-  K = K0(); K.on = true; K.herPh = -Math.PI / 2;
+  K = K0(); K.on = true; K.herPh = -Math.PI / 2; herHist.length = 0;
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
+  $('kguide').innerHTML = cam.enabled ? '그녀 입술의 리듬(분홍 점)에 맞춰<br>입을 천천히 벌렸다 오므려 보세요' : '그녀 입술의 리듬(분홍 점)에 맞춰<br>화면을 위아래로 드래그하세요';
+  if (cam.enabled) cam.start();
   sound.smack(0.15, 1.3); sound.chime('soft'); buzz(2); setTimeout(() => sound.sigh(0.5), 700);
   const t0 = performance.now();
   const f = () => { const k = (performance.now() - t0) / 1000; flash.alpha = k < 0.25 ? k / 0.25 * 0.35 : Math.max(0, 0.35 - (k - 0.25) * 0.4); if (k < 1.2) requestAnimationFrame(f); };
@@ -457,10 +461,16 @@ function kissStep(dt: number) {
   K.flutterT -= dt; if (K.flutterT < 0) { K.flutterT = 1.2 + Math.random() * 2.5 - K.inten; if (K.inten > 0.35 || K.touchFx > 0.3) K.flutter = 0.22; }
   K.flutter = Math.max(0, K.flutter - dt);
   // 내 입술 (드래그 / 키보드)
-  if (!K.drag) K.lipTarget = K.keyU ? 1 : K.keyD ? -1 : K.lipTarget * Math.exp(-dt * 3);
+  cam.tick();
+  if (!K.drag) K.lipTarget = cam.face ? cam.value : K.keyU ? 1 : K.keyD ? -1 : K.lipTarget * Math.exp(-dt * 3);
+  const cs = $('camst'); cs.hidden = !cam.enabled;
+  if (cam.enabled) { const t = cam.error || (cam.face ? '입술 인식 중' : cam.active ? '얼굴을 화면에 비춰 주세요' : '카메라 준비 중…'); if (cs.textContent !== t) cs.textContent = t; cs.classList.toggle('ok', cam.face); }
   K.prevLip = K.lip; K.lip += (K.lipTarget - K.lip) * (1 - Math.exp(-dt * 14));
   K.lipV = lerp(K.lipV, Math.abs(K.lip - K.prevLip) / dt, 1 - Math.exp(-dt * 8));
-  const sync = 1 - Math.abs(K.lip - K.her) / 2;
+  // 카메라 모드: 사람 반응 + 인식 지연(~0.2초)만큼 그녀의 이전 리듬과 비교
+  herHist.push([K.t, K.her]); while (herHist.length > 2 && herHist[1][0] < K.t - 0.25) herHist.shift();
+  const herRef = cam.face ? herHist[0][1] : K.her;
+  const sync = 1 - Math.abs(K.lip - herRef) / 2;
   K.sync = sync; K.syncAvg = lerp(K.syncAvg, sync, 1 - Math.exp(-dt * 1.4));
   K.amp = lerp(K.amp, Math.abs(K.lip), 1 - Math.exp(-dt * 1.5));
   // 깊게: 그녀의 준비도보다 앞서면 불편해함
@@ -680,6 +690,17 @@ document.querySelectorAll('#hands button').forEach(b => b.addEventListener('clic
 const deepBtn = $('deep');
 deepBtn.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); K.deep = true; try { deepBtn.setPointerCapture(e.pointerId); } catch { /* 무시 */ } });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) deepBtn.addEventListener(ev, () => { K.deep = false; });
+const camBtn = $('camtog') as HTMLButtonElement;
+const camLabel = () => { camBtn.textContent = cam.enabled ? '📷 카메라로 입술 조작: 켜짐' : '📷 카메라로 입술 조작: 꺼짐'; camBtn.setAttribute('aria-pressed', String(cam.enabled)); };
+cam.init().then(() => { camBtn.hidden = !cam.supported; camLabel(); });
+camBtn.addEventListener('click', async () => {
+  cam.setEnabled(!cam.enabled); camLabel();
+  if (!cam.enabled) return;
+  // 켤 때 바로 권한을 받아 둔다 (키스 도중 팝업이 뜨지 않도록)
+  camBtn.disabled = true; await cam.start(); await cam.stop(); camBtn.disabled = false;
+  if (cam.error) { camBtn.textContent = '📷 ' + cam.error; cam.setEnabled(false); camBtn.setAttribute('aria-pressed', 'false'); }
+});
+(window as any).__cam = cam; (window as any).__fps = () => app.ticker.FPS;
 $('start').addEventListener('click', () => { sound.start(); $('title').classList.remove('on'); intro(); });
 $('retry').addEventListener('click', () => { $('result').classList.remove('on'); reset(); sound.start(); intro(); });
 $('mute').addEventListener('click', () => { sound.start(); sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? '×' : '♪'; });
@@ -690,6 +711,7 @@ app.ticker.add(() => {
   S.t += dt;
   step(dt);
   kissStep(dt);
+  if (cam.active && !K.on) cam.stop();
   faceTargets(dt);
   camera(dt);
   hud();

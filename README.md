@@ -52,3 +52,12 @@ npm run ios:open   # Xcode에서 팀 선택 후 ▶ 실행
 `public/models/Haru`와 `src/assets/Haru.moc3`는 Live2D Inc.의 샘플 데이터입니다(© Live2D Inc.).
 **검증·테스트용으로만 사용**하고, 정식 출시 전에 오리지널 캐릭터로 교체해야 합니다.
 Live2D Cubism Core는 Live2D Proprietary Software License를 따릅니다.
+
+## 카메라 입술 인식 (v0.4, iOS)
+
+- 타이틀 화면의 **📷 카메라로 입술 조작** 버튼으로 켜고 끕니다. 설정은 기기에 저장됩니다.
+- iPhone 전면 TrueDepth 카메라(ARKit 얼굴 추적)로 `jawOpen`·`mouthFunnel`·`mouthPucker` 값을 읽어 입술 위치(-1..1)로 바꿉니다. 사람마다 입 크기가 달라서 범위는 자동으로 보정합니다.
+- 인식과 반응 지연(약 0.2초)을 보정해 그녀의 리듬과 비교합니다. 얼굴이 안 보이면 드래그 조작으로 돌아갑니다.
+- 영상은 저장하거나 전송하지 않습니다. 앱스토어에 출시할 때는 앱 개인정보 항목과 심사 메모에 얼굴 데이터 사용 목적을 적어야 합니다.
+- 파일: `ios/App/App/LipTrackerPlugin.swift`, `MainViewController.swift`, `src/lipcam.ts`
+- Face ID가 없는 기기(iPhone SE 등)에서는 버튼이 표시되지 않습니다.

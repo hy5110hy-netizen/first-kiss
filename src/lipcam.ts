@@ -1,0 +1,75 @@
+// 전면 카메라 입술 인식 (iOS: ARKit TrueDepth 블렌드셰이프)
+// 입을 벌리거나 오므리는 정도를 -1..1 의 "입술 위치"로 바꿔 준다.
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+
+interface LipData { face: boolean; jaw: number; close: number; pucker: number; funnel: number }
+interface LipTrackerPlugin {
+  isSupported(): Promise<{ supported: boolean }>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  addListener(ev: 'lip', fn: (d: LipData) => void): Promise<PluginListenerHandle>;
+  addListener(ev: 'lipError', fn: (d: { message: string }) => void): Promise<PluginListenerHandle>;
+}
+const LipTracker = registerPlugin<LipTrackerPlugin>('LipTracker');
+
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+export const cam = {
+  supported: false,
+  enabled: false,      // 사용자가 켰는지
+  active: false,       // 지금 카메라가 돌고 있는지
+  face: false,         // 최근 0.4초 안에 얼굴이 보였는지
+  value: 0,            // -1(다문 입) .. 1(벌린 입)
+  raw: 0,
+  lastSeen: 0,
+  lo: 0.05, hi: 0.35,  // 자동 보정 범위
+  error: '',
+  handles: [] as PluginListenerHandle[],
+
+  async init() {
+    if (!Capacitor.isNativePlatform()) return;
+    try { this.supported = (await LipTracker.isSupported()).supported; } catch { this.supported = false; }
+    try { this.enabled = this.supported && localStorage.getItem('lipcam') === '1'; } catch { /* 저장소 없음 */ }
+  },
+  setEnabled(on: boolean) {
+    this.enabled = on && this.supported;
+    try { localStorage.setItem('lipcam', this.enabled ? '1' : '0'); } catch { /* 무시 */ }
+  },
+  async start() {
+    if (!this.enabled || this.active) return;
+    this.error = ''; this.face = false; this.lo = 0.05; this.hi = 0.35;
+    try {
+      this.handles.push(await LipTracker.addListener('lip', d => this.onData(d)));
+      this.handles.push(await LipTracker.addListener('lipError', e => { this.error = e.message; }));
+      await LipTracker.start();
+      this.active = true;
+    } catch (e: any) {
+      this.error = e?.code === 'DENIED' ? '카메라 권한이 꺼져 있어요 (설정 > 첫 키스)' : '카메라를 켤 수 없어요';
+      await this.stop();
+    }
+  },
+  async stop() {
+    this.active = false; this.face = false;
+    for (const h of this.handles) { try { await h.remove(); } catch { /* 무시 */ } }
+    this.handles = [];
+    try { await LipTracker.stop(); } catch { /* 무시 */ }
+  },
+  onData(d: LipData) {
+    if (!d.face) return;
+    const now = performance.now();
+    const dt = this.lastSeen ? Math.min(0.2, (now - this.lastSeen) / 1000) : 0.033;
+    this.lastSeen = now;
+    // 입 벌림 + 입술 내밀기를 섞어 "입술 움직임" 한 값으로
+    const s = d.jaw + d.funnel * 0.5 + d.pucker * 0.3 - d.close * 0.2;
+    this.raw = s;
+    // 사람마다 입 크기가 달라서 최근 범위로 자동 보정 (범위는 천천히 좁혀짐)
+    this.lo = Math.min(s, this.lo + (s - this.lo) * dt * 0.15);
+    this.hi = Math.max(s, this.hi + (s - this.hi) * dt * 0.15);
+    const range = Math.max(0.12, this.hi - this.lo);
+    const n = clamp((s - this.lo) / range);
+    this.value = n * 2 - 1;
+  },
+  tick() {
+    this.face = this.active && performance.now() - this.lastSeen < 400;
+  },
+};
