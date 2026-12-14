@@ -96,6 +96,7 @@ export const CARDS: { id: string; title: string; desc: string }[] = [
   { id: 'tilt_ok', title: '완벽한 각도', desc: '고개를 맞춰 기울이기' },
   { id: 'bump', title: '코끝 콩', desc: '같은 쪽으로 기울여 버렸다' },
   { id: 'tease', title: '하루의 장난', desc: '빠져나간 그녀를 기다려 주기' },
+  { id: 'follow', title: '숨바꼭질 키스', desc: '피하는 하루를 고개로 전부 따라잡기' },
   { id: 'phone', title: '꺼 버린 전화', desc: '1·3장 돌발 상황' },
   { id: 'passerby', title: '지나가던 사람', desc: '1·2장 돌발 상황' },
   { id: 'fireworks', title: '불꽃 아래', desc: '1장 돌발 상황' },

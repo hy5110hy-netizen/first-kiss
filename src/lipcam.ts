@@ -2,7 +2,7 @@
 // 입을 벌리거나 오므리는 정도를 -1..1 의 "입술 위치"로 바꿔 준다.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-interface LipData { face: boolean; jaw: number; close: number; pucker: number; funnel: number; blinkL?: number; blinkR?: number; smileL?: number; smileR?: number; tilt?: number; dist?: number }
+interface LipData { face: boolean; jaw: number; close: number; pucker: number; funnel: number; blinkL?: number; blinkR?: number; smileL?: number; smileR?: number; tilt?: number; yaw?: number; tongue?: number; dist?: number }
 interface LipTrackerPlugin {
   isSupported(): Promise<{ supported: boolean }>;
   start(): Promise<void>;
@@ -24,6 +24,8 @@ export const cam = {
   eyes: 0,             // 0..1 눈 감은 정도
   smile: 0,            // 0..1 미소
   tilt: 0,             // 도(°), 사용자가 자기 오른쪽으로 기울이면 +
+  yaw: 0,              // 도(°), 사용자가 자기 오른쪽으로 고개를 돌리면 +
+  tongue: 0,           // 0..1 혀 내밀기
   dist: 0,             // 카메라-얼굴 거리 (m)
   base: 0,             // 기준 거리 (m)
   lean: 0,             // 0..1 기준보다 얼마나 다가왔는지
@@ -84,6 +86,8 @@ export const cam = {
     this.eyes += (((d.blinkL ?? 0) + (d.blinkR ?? 0)) / 2 - this.eyes) * k;
     this.smile += (((d.smileL ?? 0) + (d.smileR ?? 0)) / 2 - this.smile) * k;
     this.tilt += ((d.tilt ?? 0) - this.tilt) * k;
+    this.yaw += ((d.yaw ?? 0) - this.yaw) * k;
+    this.tongue += ((d.tongue ?? 0) - this.tongue) * k;
     const nd = d.dist ?? 0;
     if (nd > 0.08) {
       if (!this.dist) this.dist = nd;

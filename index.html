@@ -79,6 +79,10 @@
   #tiltcue.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
   #tiltcue b { font-size: 64px; line-height: 1; color: #ffd2e0; animation: wob 1s ease-in-out infinite; }
   #tiltcue span { font-size: 15px; color: #fff; padding: 6px 12px; border-radius: 999px; background: rgba(22,16,44,.6); }
+  #tiltcue em { font-style: normal; font-size: 18px; font-weight: 600; color: #ff8fb0; text-shadow: 0 0 12px rgba(255,120,170,.8); animation: comboIn .3s ease-out; }
+  @keyframes comboIn { from { transform: scale(1.6); opacity: 0 } }
+  .pop { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%); z-index: 20; pointer-events: none; font-size: 18px; font-weight: 600; color: #ffd2e0; text-shadow: 0 0 12px rgba(255,120,170,.9), 0 2px 8px rgba(0,0,0,.7); animation: popUp 1.3s ease-out forwards; }
+  @keyframes popUp { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8) } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1) } 100% { opacity: 0; transform: translate(-50%, -36px) scale(1) } }
   @keyframes wob { 50% { transform: rotate(-12deg) } }
   #kissui.smileonly #hands, #kissui.smileonly #deep, #kissui.smileonly #camst { display: none; }
   #choices.quick { z-index: 6; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 190px); }
@@ -189,6 +193,7 @@
     <div><small>호흡</small><span id="s3">0</span></div>
   </div>
   <p class="tip" id="rtip"></p>
+  <p class="tip" id="rpieces"></p>
   <div class="cards" id="rcards" hidden></div>
   <div><button class="btn" id="rnext" hidden>다음 이야기</button></div>
   <div style="margin-top:10px"><button class="btn ghost" id="retry">다시 하기</button><button class="btn ghost" id="rhome">처음으로</button></div>

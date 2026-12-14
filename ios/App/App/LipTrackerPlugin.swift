@@ -65,12 +65,18 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         // 사용자가 자기 오른쪽으로 고개를 기울이면 +
         let fx = face.transform.columns.0
         let tilt = asin(Double(max(-1, min(1, fx.y)))) * 180 / .pi
-        // 카메라와 얼굴 사이 거리 (m)
-        var dist = 0.0
+        // 카메라와 얼굴 사이 거리 (m) + 고개 좌우 돌림(yaw, 사용자 오른쪽 +)
+        var dist = 0.0, yaw = 0.0
         if let cam = session.currentFrame?.camera.transform {
             let a = face.transform.columns.3, c = cam.columns.3
-            let dx = Double(a.x - c.x), dy = Double(a.y - c.y), dz = Double(a.z - c.z)
+            let dx = Double(c.x - a.x), dy = Double(c.y - a.y), dz = Double(c.z - a.z)
             dist = (dx * dx + dy * dy + dz * dz).squareRoot()
+            // 얼굴 정면(z축)과 '얼굴→카메라' 방향을 수평면에서 비교
+            let fz = face.transform.columns.2
+            let vx = dx, vz = dz, zx = Double(fz.x), zz = Double(fz.z)
+            let crossY = vz * zx - vx * zz      // (v × fz).y : 사용자가 자기 왼쪽으로 돌리면 +
+            let dot = vx * zx + vz * zz
+            yaw = -atan2(crossY, dot) * 180 / .pi
         }
         notifyListeners("lip", data: [
             "face": face.isTracked,
@@ -83,6 +89,8 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             "smileL": v(.mouthSmileLeft),
             "smileR": v(.mouthSmileRight),
             "tilt": tilt,
+            "yaw": yaw,
+            "tongue": v(.tongueOut),
             "dist": dist
         ])
     }
