@@ -128,8 +128,10 @@ const handGlow = new PIXI.Sprite(softTex); handGlow.anchor.set(0.5); handGlow.ti
 const lipLayer = new PIXI.Container(); lipLayer.alpha = 0;
 const myLipsGlow = new PIXI.Graphics(); myLipsGlow.filters = [new PIXI.filters.BlurFilter(12, 3)];
 const myLips = new PIXI.Graphics(); myLips.filters = [new PIXI.filters.BlurFilter(2.5, 2)];
-lipLayer.addChild(myLipsGlow, myLips);
-app.stage.addChild(keyLight, rimCool, vig, edge, lipLayer, handGlow, hearts, fxFlash, flash);
+const myFace = new PIXI.Graphics(); myFace.filters = [new PIXI.filters.BlurFilter(1.5, 2)];
+lipLayer.addChild(myFace, myLipsGlow, myLips);
+const ghostLayer = new PIXI.Container(); const ghost = new PIXI.Graphics(); ghostLayer.addChild(ghost); ghostLayer.alpha = 0;
+app.stage.addChild(keyLight, rimCool, vig, edge, ghostLayer, lipLayer, handGlow, hearts, fxFlash, flash);
 
 // ───────────────── 상태 ─────────────────
 type Her = 'LOOK' | 'SHY' | 'AWAY' | 'CLOSED';
@@ -155,19 +157,30 @@ const HANDS: Record<string, { need: number; bonus: number; ok: string[]; early: 
 };
 // 손 연출: 얼굴 기준 접촉점(얼굴 높이 배수), 회전, 진입 방향
 const HV: Record<string, { pos: number[]; rot: number; flip: number; from: number[]; size: number }> = {
-  cheek: { pos: [-0.21, 0.24], rot: 0.08, flip: 1, from: [-0.7, 0.8], size: 0.52 },
-  hair: { pos: [0.1, -0.2], rot: -0.95, flip: -1, from: [0.7, -0.5], size: 0.5 },
-  neck: { pos: [-0.25, 0.36], rot: 0.95, flip: 1, from: [-0.8, 0.3], size: 0.55 },    // 머리카락 뒤로
-  waist: { pos: [0.48, 0.8], rot: -1.25, flip: 1, from: [0.6, 0.4], size: 0.95 },     // 몸 뒤로 감싸기
+  cheek: { pos: [-0.22, 0.25], rot: 0.08, flip: 1, from: [-0.7, 0.8], size: 0.7 },
+  hair: { pos: [0.1, -0.2], rot: -0.95, flip: -1, from: [0.7, -0.5], size: 0.64 },
+  neck: { pos: [-0.25, 0.36], rot: 0.95, flip: 1, from: [-0.8, 0.3], size: 0.68 },    // 머리카락 뒤로
+  waist: { pos: [0.48, 0.8], rot: -1.25, flip: 1, from: [0.6, 0.4], size: 1.1 },     // 몸 뒤로 감싸기
 };
-const hv = { loc: '' as string, t: 0, out: false, reject: false };
-function showHand(loc: string, reject = false) { hv.loc = loc; hv.t = 0; hv.out = false; hv.reject = reject; }
+const hv = { loc: '' as string, t: 0, out: false, reject: false, side: 0, ox: 0, oy: 0, tx: 0, ty: 0, id: -1, x0: 0, y0: 0 };
+function showHand(loc: string, reject = false, side = 0) { hv.loc = loc; hv.t = 0; hv.out = false; hv.reject = reject; hv.side = side || Math.sign(HV[loc].pos[0]) || 1; hv.ox = hv.oy = hv.tx = hv.ty = 0; }
+// 화면 터치 위치 → 손이 닿을 부위 (하루 얼굴 기준 좌표)
+function zoneAt(x: number, y: number): { h: Hand; side: number } | null {
+  if (!model) return null;
+  const lp = model.toLocal(new PIXI.Point(x, y));
+  const u = (lp.x - face.x) / face.h, v = (lp.y - face.y) / face.h, side = u < 0 ? -1 : 1, au = Math.abs(u);
+  if (v > 0.56 && v < 1.5 && au < 0.95) return { h: 'waist', side };
+  if (v < -0.04 && v > -0.75 && au < 0.62) return { h: 'hair', side };
+  if (au >= 0.13 && au < 0.45 && v >= 0.06 && v < 0.33) return { h: 'cheek', side };
+  if (au >= 0.1 && au < 0.55 && v >= 0.33 && v <= 0.56) return { h: 'neck', side };
+  return null;
+}
 function hideHand() { if (hv.loc) { hv.out = true; hv.t = Math.min(hv.t, 0.45); } }
 function ring(x: number, y: number, r: number, tint = 0xffd0dc) {
   const g = new PIXI.Sprite(ringTex); g.anchor.set(0.5); g.position.set(x, y); g.width = g.height = r; g.tint = tint; g.blendMode = PIXI.BLEND_MODES.ADD; g.alpha = 0.9;
   (g as any).life = 0; (g as any).r0 = r; handLayer.addChild(g); rings.push(g);
 }
-const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0, ev: null as null | Ev, evT: 6, tiltVis: 0, myTilt: 0, combo: 0, evQ: [] as string[], away: 0, peck: 0, heartK: 0 });
+const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0, faceVis: 0, angled: 0, angleCD: 0, bumpT: 0, ev: null as null | Ev, evT: 6, tiltVis: 0, myTilt: 0, combo: 0, evQ: [] as string[], away: 0, peck: 0, heartK: 0 });
 interface Ev { type: 'peek' | 'tilt' | 'tease' | 'surprise'; t: number; dur: number; dir: number; acc: number; done: boolean; d0: number; dx: number; key?: string; h?: number; w?: number }
 let K = K0();
 const run = { cards: [] as string[], pieces: 0, tongueN: 0, tongueCD: 0, tongueAcc: 0 };
@@ -215,7 +228,7 @@ function camera(dt: number) {
   s *= 1 - S.tension * 0.05 * (1 - e * 0.5);              // 긴장하면 살짝 물러남
   if (S.ending === 'kiss') s *= 1.06;
   const kb = S.kb;
-  s *= 1 - K.away * 0.13;
+  s *= 1 - K.away * 0.13 - K.bumpT * 0.07 + (K.angled ? 0.025 : 0);
   s *= 1 + kb * (0.3 - K.pull * 0.08 + K.pulse * 0.012 + K.inten * 0.07 + (K.hand === 'waist' ? -0.12 : 0));
   const fy = lerp(H * 0.34, H * 0.47, e) + kb * (H * 0.06 + K.lip * H * 0.012 - K.her * H * 0.006);
   let fx = W / 2 + Math.sin(t * 0.4) * (4 + e * 6) - S.side * S.tension * 18;
@@ -246,20 +259,23 @@ function camera(dt: number) {
     const back = hv.loc === 'neck';
     if (back && handSpr.parent !== handBackLayer) handBackLayer.addChild(handSpr);
     if (!back && handSpr.parent !== handLayer) handLayer.addChild(handSpr);
-    { const pt = model.toGlobal(new PIXI.Point(face.x + c.pos[0] * face.h, face.y + c.pos[1] * face.h)); bx = pt.x; by = pt.y; }
-    let ox = 0, oy = 0, rot = c.rot + S.rot, sc = 1;
+    const mir = hv.side === (Math.sign(c.pos[0]) || 1) ? 1 : -1;   // 반대쪽을 터치하면 좌우 대칭으로
+    { const pt = model.toGlobal(new PIXI.Point(face.x + c.pos[0] * mir * face.h, face.y + c.pos[1] * face.h)); bx = pt.x; by = pt.y; }
+    hv.ox += (hv.tx - hv.ox) * (1 - Math.exp(-dt * 10)); hv.oy += (hv.ty - hv.oy) * (1 - Math.exp(-dt * 10));
+    bx += hv.ox; by += hv.oy;
+    let ox = 0, oy = 0, rot = c.rot * mir + S.rot + hv.ox / fh * 0.6 * mir, sc = 1;
     if (!hv.reject && !hv.out) {
       if (hv.loc === 'cheek') { ox = Math.sin(t * 1.5) * fh * 0.025; oy = Math.cos(t * 1.5) * fh * 0.018; rot += Math.sin(t * 1.5) * 0.05; }
-      if (hv.loc === 'hair') { const ph = (t * 0.55) % 1; ox = ph * fh * 0.16; oy = ph * fh * 0.2; rot += ph * 0.15; }
+      if (hv.loc === 'hair' && hv.id < 0) { const ph = (t * 0.55) % 1; ox = ph * fh * 0.16 * mir; oy = ph * fh * 0.2; rot += ph * 0.15 * mir; }
       if (hv.loc === 'neck') { sc = 1 + Math.sin(t * 1.2) * 0.025; oy = Math.sin(t * 1.2) * fh * 0.01; }
       if (hv.loc === 'waist') { oy = Math.sin(t * 0.9) * fh * 0.03; sc = 1 + Math.sin(t * 0.9) * 0.02; }
     }
     if (hv.reject) { ox += Math.sin(hv.t * 50) * fh * 0.01 * (hv.t > 0.3 ? 1 : 0); }
-    const fromX = c.from[0] * fh * 1.2 * (1 - ease), fromY = c.from[1] * fh * 1.2 * (1 - ease);
+    const fromX = c.from[0] * mir * fh * 1.2 * (1 - ease), fromY = c.from[1] * fh * 1.2 * (1 - ease);
     handSpr.position.set(bx + ox + fromX, by + oy + fromY);
     handSpr.rotation = rot;
-    const hh = fh * c.size * sc; handSpr.scale.set((hh / 640) * c.flip, hh / 640);
-    handSpr.alpha = ease * (hv.loc === 'hair' && !hv.out && !hv.reject ? Math.min(1, Math.sin(((t * 0.55) % 1) * Math.PI) * 3) : 1);
+    const hh = fh * c.size * sc; handSpr.scale.set((hh / 640) * c.flip * mir, hh / 640);
+    handSpr.alpha = ease * (hv.loc === 'hair' && hv.id < 0 && !hv.out && !hv.reject ? Math.min(1, Math.sin(((t * 0.55) % 1) * Math.PI) * 3) : 1);
     handShade.reset(); handShade.brightness(back ? 0.82 : 0.95, false);
     if (!hv.reject && !hv.out && hv.t > 0.45 && hv.t - dt <= 0.45) { ring(bx, by, fh * 0.5); ring(bx, by, fh * 0.3, 0xffffff); sound.sigh(0.3 + K.inten * 0.3); }
     if ((hv.out && hv.t > 0.45) || (hv.reject && hv.t > 0.8)) { hv.loc = ''; handSpr.alpha = 0; }
@@ -341,6 +357,9 @@ function faceTargets(dt: number) {
       else if (ev.acc > 0.9) { T.ParamEyeOpen = 0; T.ParamEyeSmile = 0.9; T.ParamMouthForm = 0.8; }
       else { T.ParamEyeOpen = 0.75; T.ParamEyeSmile = 0.8; T.ParamMouthForm = 1; }
     }
+    if (K.bumpT > 0) { T.ParamEyeOpen = 0.85; T.ParamEyeSmile = 0.9; T.ParamMouthForm = 1; T.ParamBrowY += 0.3; }
+    if (ev?.type === 'tilt' && !ev.done && (ev.w || 0) > 0.05) T.ParamBrowY += 0.35;   // 코가 부딪힐 것 같으면 눈썹이 올라감
+    if (K.angled) { T.ParamEyeSmile += 0.15; }
     if (ev?.type === 'tease') { T.ParamMouthForm = 1; T.ParamEyeOpen = 0.35; T.ParamEyeSmile = 0.9; T.ParamAngleY -= 5 * K.away; }
     if (ev?.type === 'surprise' && !ev.done) { T.ParamEyeOpen = 0.6; T.ParamEyeBallX = 0.5; T.ParamAngleX += 6; }
   }
@@ -380,6 +399,22 @@ function drawLips(g: PIXI.Graphics, w: number, open: number, pucker: number, col
   // 입술 사이 그림자
   if (open > 0.08) { g.beginFill(0x7a2442, a * 0.3 * Math.min(1, open * 2)); g.drawEllipse(0, gap * 0.35, cw * 0.62, gap * 0.45); g.endFill(); }
 }
+// 내 얼굴 윤곽 (입술 기준 좌표): 얼굴선 · 코 · 눈썹 자리
+function faceOutline(g: PIXI.Graphics, w: number, col: number, a: number, dashed = false) {
+  const cx = 0, cy = -w * 0.62, rx = w * 0.98, ry = w * 1.28, N = 48;
+  const sh = (an: number) => { const y = Math.sin(an); return [cx + Math.cos(an) * rx * (y > 0 ? 1 - y * 0.18 : 1), cy + y * ry]; };
+  for (let i = 0; i < N; i++) {
+    if (dashed && i % 2) continue;
+    const [x0, y0] = sh(i / N * Math.PI * 2), [x1, y1] = sh((i + 1) / N * Math.PI * 2);
+    g.lineStyle(dashed ? 3 : 2, col, a); g.moveTo(x0, y0); g.lineTo(x1, y1);
+  }
+  g.lineStyle(dashed ? 3 : 2, col, Math.min(1, a * 1.1));
+  g.moveTo(-w * 0.02, -w * 0.95); g.quadraticCurveTo(w * 0.06, -w * 0.62, w * 0.03, -w * 0.48);
+  g.moveTo(-w * 0.1, -w * 0.44); g.quadraticCurveTo(-w * 0.03, -w * 0.38, 0, -w * 0.43); g.quadraticCurveTo(w * 0.04, -w * 0.38, w * 0.1, -w * 0.44);
+  g.moveTo(-w * 0.48, -w * 1.18); g.quadraticCurveTo(-w * 0.32, -w * 1.26, -w * 0.16, -w * 1.18);
+  g.moveTo(w * 0.16, -w * 1.18); g.quadraticCurveTo(w * 0.32, -w * 1.26, w * 0.48, -w * 1.18);
+  g.lineStyle(0);
+}
 function updateMyLips(dt: number) {
   const want = K.on && S.kb > 0.5 ? 1 : 0;
   lipLayer.alpha += (want - lipLayer.alpha) * (1 - Math.exp(-dt * 4));
@@ -390,11 +425,27 @@ function updateMyLips(dt: number) {
   K.glow += (good - K.glow) * (1 - Math.exp(-dt * 6));
   const col = K.glow > 0.5 ? 0xff7fa8 : K.glow > 0.2 ? 0xf5a9c4 : 0xe6dcff;
   drawLips(myLips, w, open, pk, col, 0.3 + K.glow * 0.14);
+  // 내 얼굴 윤곽: 평소엔 아주 옅게, 기울이기 이벤트 때 또렷하게
+  const tiltOn = !!(K.ev && K.ev.type === 'tilt' && !K.ev.done);
+  K.faceVis += ((tiltOn ? 1 : 0.35) - K.faceVis) * (1 - Math.exp(-dt * 5));
+  const wrong = tiltOn && (K.ev!.w || 0) > 0.05, okNow = tiltOn && (K.ev!.h || 0) > 0.02;
+  myFace.clear(); faceOutline(myFace, w, wrong ? 0x8fb4ff : okNow ? 0xff8fb0 : 0xffffff, (tiltOn ? 0.34 : 0.14) * K.faceVis + (okNow ? 0.15 : 0));
   drawLips(myLipsGlow, w * 1.05, open, pk, 0xff5c93, K.glow * 0.32);
   lipLayer.position.set(model.position.x, model.position.y + face.h * model.scale.y * 0.088);
   // 내 입술은 내 고개 기울기를 따라 돈다 (오른쪽으로 기울이면 시계 방향)
   const myT = cam.face ? clamp(cam.tilt, -28, 28) * Math.PI / 180 * 0.9 : (K.myTilt *= Math.exp(-dt * 1.5)) * 0.35;
   lipLayer.rotation = model.rotation * 0.5 + myT;
+  // 목표 각도 고스트 (점선): 여기에 맞추면 성공
+  ghostLayer.position.copyFrom(lipLayer.position);
+  const tgtOn = !!(K.ev && K.ev.type === 'tilt' && !K.ev.done);
+  ghostLayer.alpha += ((tgtOn ? 1 : 0) - ghostLayer.alpha) * (1 - Math.exp(-dt * 6));
+  if (ghostLayer.alpha > 0.01) {
+    const req = tgtOn ? -K.ev!.dir : (ghostLayer as any).req || 1; (ghostLayer as any).req = req;
+    ghostLayer.rotation = model.rotation * 0.5 + req * 18 * Math.PI / 180 * 0.9;
+    const hp = tgtOn ? Math.min(1, (K.ev!.h || 0) / 0.25) : 0;
+    ghost.clear(); faceOutline(ghost, w, 0xff8fb0, 0.35 + 0.25 * Math.sin(S.t * 6) ** 2 + hp * 0.4, true);
+    if (hp > 0) { ghost.beginFill(0xff8fb0, 0.12 * hp); ghost.drawEllipse(0, -w * 0.62, w * 0.98, w * 1.28); ghost.endFill(); }
+  }
 }
 function applyParams() {
   if (!core) return;
@@ -576,26 +627,27 @@ function startKiss() {
     K.evQ = [base[0], sur[0], base[1], base[2], sur[1], 'peek']; }
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
-  $('kguide').innerHTML = (cam.enabled ? '하루의 입술을 따라 천천히 열고 닫아 보세요' : '하루의 입술을 따라 화면을 위아래로 드래그하세요') + '<br>잘 맞으면 하트가 차올라요 · 하트가 식으면 조심';
+  $('kguide').innerHTML = (cam.enabled ? '하루의 입술을 따라 천천히 열고 닫아 보세요' : '하루의 입술을 따라 화면을 위아래로 드래그하세요') + '<br>하루의 볼·머리·목·허리를 직접 터치해 보세요';
+  (['cheek', 'hair', 'neck', 'waist'] as const).forEach((loc, i) => setTimeout(() => { if (!K.on || !model) return; const c = HV[loc], pt = model.toGlobal(new PIXI.Point(face.x + c.pos[0] * face.h, face.y + c.pos[1] * face.h)); ring(pt.x, pt.y, face.h * model.scale.y * 0.18); }, 2600 + i * 350));
   sound.smack(0.15, 1.3); sound.chime('soft'); buzz(2); setTimeout(() => sound.sigh(0.5), 700);
   const t0 = performance.now();
   const f = () => { const k = (performance.now() - t0) / 1000; flash.alpha = k < 0.25 ? k / 0.25 * 0.35 : Math.max(0, 0.35 - (k - 0.25) * 0.4); if (k < 1.2) requestAnimationFrame(f); };
   f();
   say('', '(입술이 닿는다)', 2200);
 }
-function setHand(h: Hand) {
+function setHand(h: Hand, side = 0) {
   if (!K.on) return;
-  const btn = document.querySelector(`#hands [data-h="${h}"]`) as HTMLElement;
-  if (K.hand === h) { K.hand = ''; btn.classList.remove('on'); hideHand(); return; }
+  const btn = document.querySelector(`#hands [data-h="${h}"]`) as HTMLElement | null;
+  if (K.hand === h && (!side || side === hv.side)) { K.hand = ''; btn?.classList.remove('on'); hideHand(); return; }
   const H = HANDS[h];
   if (K.bond + 0.001 < H.need) {
-    K.comfort -= 0.15; K.pull = 1; btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
-    showHand(h, true); if (K.hand) document.querySelector(`#hands [data-h="${K.hand}"]`)?.classList.add('on');
+    K.comfort -= 0.15; K.pull = 1; if (btn) { btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); }
+    showHand(h, true, side); if (K.hand) document.querySelector(`#hands [data-h="${K.hand}"]`)?.classList.add('on');
     S.lineCD = 0; say('하루', pick(H.early), 1800); sound.breathe(true, 0.6, true, 0.4);
     return;
   }
   document.querySelectorAll('#hands button').forEach(b => b.classList.remove('on'));
-  btn.classList.add('on'); K.hand = h; K.used.add(h); showHand(h); K.touchFx = 1;
+  btn?.classList.add('on'); K.hand = h; K.used.add(h); showHand(h, false, side); K.touchFx = 1;
   sound.sigh(0.35 + K.inten * 0.4);
   if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(H.ok), 2200); }
 }
@@ -684,7 +736,18 @@ function applyOpt(o: Opt) {
 function evEnd(linger = 1.2) { if (!K.ev) return; K.ev.done = true; K.ev.dur = K.ev.t + linger; $('tiltcue').classList.remove('on'); }
 function evStep(dt: number) {
   if (!K.ev) {
-    K.tiltVis *= Math.exp(-dt * 1.5); K.away = Math.max(0, K.away - dt * 1.5);
+    // 이벤트가 없을 때: 하루가 내 기울임에 맞춰 반대쪽으로 자연스럽게 기운다
+    const mt = cam.face && Math.abs(cam.tilt) > 6 ? -clamp(cam.tilt / 20, -1, 1) * 0.85 : 0;
+    K.tiltVis += (mt - K.tiltVis) * (1 - Math.exp(-dt * 1.8));
+    K.away = Math.max(0, K.away - dt * 1.5);
+    const ang = cam.face && Math.abs(cam.tilt) > 8 && Math.abs(K.tiltVis) > 0.4 ? 1 : 0;
+    K.angleCD = Math.max(0, K.angleCD - dt);
+    if (ang && !K.angled && K.angleCD <= 0 && K.breathing <= 0) {
+      K.angleCD = 10; K.touchFx = Math.max(K.touchFx, 0.7); buzz(0); sound.sigh(0.4);
+      pieces.add(1); popReward('각도 +1 ♥');
+      if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(고개가 엇갈리며, 입술이 더 깊이 맞닿는다)', '(하루도 고개를 기울여 당신을 맞이한다)']), 1800); }
+    }
+    K.angled = ang;
     if (K.breathing > 0 || K.bond > 0.92 || K.t < 4) return;
     K.evT -= dt;
     if (K.evT <= 0 && K.evQ.length) { const nx = K.evQ.shift()!; evStart(SURPRISES[nx] ? 'surprise' : nx as Ev['type']); if (K.ev && SURPRISES[nx]) K.evQ.unshift(nx); }
@@ -707,6 +770,7 @@ function evStep(dt: number) {
       // 방금 전 박자에서 기울인 고개가 가운데를 지나야 이번 박자 판정 시작 (억울한 코 콩 방지)
       if (e.key === 'wait' && tl > -4) e.key = '';
       if (e.key === 'center' && Math.abs(tl) < 5) e.key = '';   // 같은 쪽이 연속이면 고개를 한 번 세웠다가 다시 기울여야 인정
+      if ((e.w || 0) > 0.05) S.shake = Math.max(S.shake, (e.w || 0) * 0.5);
       if (cam.face && !e.key && e.d0 > 0.35) {
         if (tl > 10) e.h! += dt; else e.h = Math.max(0, e.h! - dt * 0.5);
         if (tl < -10) e.w! += dt; else e.w = Math.max(0, e.w! - dt * 0.5);
@@ -716,10 +780,10 @@ function evStep(dt: number) {
         if (hit) {
           K.combo++; e.acc++;
           K.bond = clamp(K.bond + 0.02 * (1 + (K.combo - 1) * 0.35)); K.pulse = 1; buzz(0); heartsBurst(3 + K.combo * 2);
-          sound.smack(0.18, 1.2 + K.combo * 0.05); pieces.add(K.combo); popReward(`+${K.combo} ♥`);
+          sound.smack(0.18, 1.2 + K.combo * 0.05); sound.sigh(0.3 + K.combo * 0.05); K.touchFx = 0.8; pieces.add(K.combo); popReward(`+${K.combo} ♥`);
           if (K.combo === 2) { S.lineCD = 0; say('', '(코끝이 비껴가며, 입술이 더 깊이 포개진다)', 1400); }
         } else if (bump) {
-          K.combo = 0; sound.bump(); setTimeout(() => sound.giggle(), 250); S.shake = 0.6; buzz(2);
+          K.combo = 0; sound.bump(); setTimeout(() => sound.giggle(), 250); S.shake = 0.6; buzz(2); K.bumpT = 1;
           K.bond = clamp(K.bond - 0.02); K.comfort = clamp(K.comfort + 0.03);
           S.lineCD = 0; say('하루', pick(['풉… 코 부딪혔어요. (웃음)', '아야… (웃음) 반대예요, 반대.', '(둘 다 웃음이 터진다)']), 1600); award('bump');
         } else { K.combo = 0; sound.bump(); S.lineCD = 0; say('', '(코끝이 살짝 스친다)', 1100); }
@@ -754,6 +818,7 @@ function kissStep(dt: number) {
   S.kb = Math.min(1, S.kb + dt);
   // 그녀의 입술 리듬
   evStep(dt);
+  K.bumpT = Math.max(0, K.bumpT - dt * 1.2);
   const paused = !!K.ev && (K.ev.type === 'surprise' && !K.ev.done || K.ev.type === 'tease' || K.ev.type === 'tilt' && !K.ev.done);
   K.tempo = CH.tempo + K.inten * 0.28 + Math.sin(K.t * 0.21) * 0.05;
   if (K.breathing > 0 || paused) K.her += (-0.25 - K.her) * (1 - Math.exp(-dt * 5));
@@ -804,7 +869,7 @@ function kissStep(dt: number) {
   // 여운 게이지
   const g = Math.max(0, (sync - 0.72) / 0.28) * Math.min(1, K.amp / 0.4);
   const hb = K.hand ? HANDS[K.hand].bonus : 1;
-  if (K.breathing <= 0 && !paused) K.bond += dt * 0.017 * g * hb * (1 + Math.min(K.inten, ready + 0.1) * 1.2);
+  if (K.breathing <= 0 && !paused) K.bond += dt * 0.017 * g * hb * (1 + Math.min(K.inten, ready + 0.1) * 1.2) * (K.angled ? 1.25 : 1);
   K.bond = clamp(K.bond); K.comfort = clamp(K.comfort + dc * dt);
   K.minComfort = Math.min(K.minComfort, K.comfort);
   if (!paused) { K.sumSync += sync * dt; K.n += dt; }
@@ -1005,10 +1070,31 @@ const isUI = (e: Event) => !!(e.target as HTMLElement).closest('button, .screen.
 window.addEventListener('pointerdown', e => {
   if (isUI(e)) return;
   if (S.phase === 'play') { S.holding = true; S.touchHold = true; e.preventDefault(); }
-  if (K.on && !K.drag) { K.drag = true; dragId = e.pointerId; K.dragY0 = e.clientY; dragX0 = e.clientX; K.lip0 = K.lip; e.preventDefault(); }
+  if (K.on) {
+    // 하루 얼굴·몸을 직접 터치하면 그 자리에 손이 닿는다
+    const z = (K.ev && K.ev.type === 'tilt' && !K.ev.done) ? null : zoneAt(e.clientX, e.clientY);
+    if (z) {
+      e.preventDefault();
+      const same = K.hand === z.h && hv.side === z.side && hv.loc === z.h && !hv.out && !hv.reject;
+      if (same) { hv.id = e.pointerId; hv.x0 = e.clientX - hv.tx; hv.y0 = e.clientY - hv.ty; holdT = performance.now(); return; }
+      setHand(z.h, z.side); ring(e.clientX, e.clientY, 40);
+      if (K.hand === z.h) { hv.id = e.pointerId; hv.x0 = e.clientX; hv.y0 = e.clientY; holdT = 0; }
+      return;
+    }
+    if (!K.drag) { K.drag = true; dragId = e.pointerId; K.dragY0 = e.clientY; dragX0 = e.clientX; K.lip0 = K.lip; e.preventDefault(); }
+  }
 });
+let holdT = 0, strokeAcc = 0;
 let dragId = -1, dragX0 = 0;
 window.addEventListener('pointermove', e => {
+  // 손을 댄 채로 움직이면 쓰다듬기
+  if (K.on && e.pointerId === hv.id && hv.loc) {
+    const fh = face.h * (model ? model.scale.y : 1), lim = fh * (hv.loc === 'hair' ? 0.16 : 0.08);
+    const nx = clamp(e.clientX - hv.x0, -lim, lim), ny = clamp(e.clientY - hv.y0, -lim, lim);
+    strokeAcc += Math.hypot(nx - hv.tx, ny - hv.ty); hv.tx = nx; hv.ty = ny;
+    if (strokeAcc > fh * 0.35) { strokeAcc = 0; K.touchFx = Math.max(K.touchFx, 0.6); K.comfort = clamp(K.comfort + 0.01); if (Math.random() < 0.35) sound.sigh(0.25); }
+    return;
+  }
   if (!(K.on && K.drag && e.pointerId === dragId)) return;
   K.lipTarget = clamp(K.lip0 + (K.dragY0 - e.clientY) / (window.innerHeight * 0.13), -1, 1);
   // 고개 기울이기 이벤트: 카메라가 없으면 옆으로 밀기
@@ -1017,7 +1103,13 @@ window.addEventListener('pointermove', e => {
     const sd = Math.sign(e.clientX - dragX0); ev.key = sd === -ev.dir ? 'hit' : 'bump'; K.myTilt = sd; dragX0 = e.clientX;
   }
 });
-const up = (e?: PointerEvent) => { S.touchHold = false; S.holding = S.camHold && cam.face; if (!e || e.pointerId === dragId) { K.drag = false; dragId = -1; } };
+const up = (e?: PointerEvent) => {
+  if (!e || e.pointerId === hv.id) {
+    // 같은 자리를 짧게 다시 톡 치면 손을 뗀다
+    if (holdT && performance.now() - holdT < 220 && Math.hypot(hv.tx, hv.ty) < 6 && K.hand) setHand(K.hand as Hand, hv.side);
+    hv.id = -1; holdT = 0; hv.tx *= 0.4; hv.ty *= 0.4;
+  }
+  S.touchHold = false; S.holding = S.camHold && cam.face; if (!e || e.pointerId === dragId) { K.drag = false; dragId = -1; } };
 window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('blur', () => { up(); K.deep = false; });
 window.addEventListener('keydown', e => {
   if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && S.phase === 'play') { S.holding = true; e.preventDefault(); }
@@ -1172,4 +1264,4 @@ app.ticker.add(() => {
     $('loading').textContent = '모델을 불러오지 못했습니다: ' + e;
   }
 })();
-(window as any).__dbg = { S, endKiss, endPush, endCold, startKiss, setHand, evStart, setChapter, buildTitle, album, get model() { return model; } };
+(window as any).__dbg = { hv, get face() { return face; }, S, endKiss, endPush, endCold, startKiss, setHand, evStart, setChapter, buildTitle, album, get model() { return model; } };

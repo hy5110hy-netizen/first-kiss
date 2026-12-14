@@ -141,56 +141,107 @@ export function heartCanvas(size = 64) {
 export function handCanvas() {
   const W = 512, H = 640, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d')!;
-  const OUT = '#5a2f30', SKIN = '#f8dccb', SH = '#e8b9a6', HI = 'rgba(255,246,240,0.9)';
-  c.lineJoin = 'round'; c.lineCap = 'round';
-  // 소매
-  c.beginPath(); c.moveTo(150, 640); c.lineTo(172, 470); c.quadraticCurveTo(255, 448, 336, 468); c.lineTo(362, 640); c.closePath();
-  let g = c.createLinearGradient(150, 0, 362, 0); g.addColorStop(0, '#262a36'); g.addColorStop(0.55, '#454b5c'); g.addColorStop(1, '#1f222d');
-  c.fillStyle = g; c.fill(); c.lineWidth = 6; c.strokeStyle = '#1a1420'; c.stroke();
-  c.beginPath(); c.moveTo(170, 486); c.quadraticCurveTo(255, 462, 340, 484); c.lineWidth = 13; c.strokeStyle = '#eef0f6'; c.stroke();
-  // 손가락: 가늘어지고 살짝 굽은 모양
-  const finger = (bx: number, by: number, ang: number, len: number, w0: number, w1: number, bend: number) => {
-    const dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
+  // ── 1) 실루엣 마스크 (손가락·손등·엄지를 하나로) ──
+  const fingerPath = (bx: number, by: number, ang: number, len: number, w0: number, w1: number, bend: number) => {
+    // bx,by: 손가락 뿌리 중심, ang: 위쪽 기준 각도, bend: 끝이 손바닥 쪽으로 살짝 휨
+    const dx = Math.sin(ang), dy = -Math.cos(ang), nx = -dy, ny = dx;
     const tx = bx + dx * len + nx * bend, ty = by + dy * len + ny * bend;
-    const mx = bx + dx * len * 0.55 + nx * bend * 0.2, my = by + dy * len * 0.55 + ny * bend * 0.2;
-    const path = new Path2D();
-    path.moveTo(bx - nx * w0, by - ny * w0);
-    path.quadraticCurveTo(mx - nx * (w0 + w1) * 0.55, my - ny * (w0 + w1) * 0.55, tx - nx * w1, ty - ny * w1);
-    path.arc(tx, ty, w1, Math.atan2(-ny, -nx), Math.atan2(ny, nx), false);
-    path.quadraticCurveTo(mx + nx * (w0 + w1) * 0.55, my + ny * (w0 + w1) * 0.55, bx + nx * w0, by + ny * w0);
-    path.closePath();
-    const fg = c.createLinearGradient(bx - nx * w0, by - ny * w0, bx + nx * w0, by + ny * w0);
-    fg.addColorStop(0, '#fbe6da'); fg.addColorStop(0.6, SKIN); fg.addColorStop(1, SH);
-    c.lineWidth = 8; c.strokeStyle = OUT; c.stroke(path); c.fillStyle = fg; c.fill(path);
-    // 하이라이트, 마디 주름
-    c.beginPath(); c.moveTo(bx - nx * w0 * 0.45 + dx * 20, by - ny * w0 * 0.45 + dy * 20); c.quadraticCurveTo(mx - nx * w1 * 0.6, my - ny * w1 * 0.6, tx - nx * w1 * 0.5 - dx * 18, ty - ny * w1 * 0.5 - dy * 18);
-    c.lineWidth = 4; c.strokeStyle = HI; c.stroke();
-    for (const k of [0.42, 0.72]) { const px = bx + dx * len * k + nx * bend * k * k, py = by + dy * len * k + ny * bend * k * k, ww = w0 + (w1 - w0) * k; c.beginPath(); c.moveTo(px - nx * ww * 0.4, py - ny * ww * 0.4); c.lineTo(px + nx * ww * 0.2, py + ny * ww * 0.2); c.lineWidth = 2.5; c.strokeStyle = 'rgba(190,120,105,0.55)'; c.stroke(); }
-    // 손톱
-    const na = Math.atan2(ty - my, tx - mx);
-    c.beginPath(); c.ellipse(tx - Math.cos(na) * w1 * 0.55, ty - Math.sin(na) * w1 * 0.55, w1 * 0.62, w1 * 0.85, na + Math.PI / 2, 0, Math.PI * 2);
-    c.fillStyle = '#ffe9e4'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#e2a99a'; c.stroke();
+    const m1x = bx + dx * len * 0.45 + nx * bend * 0.15, m1y = by + dy * len * 0.45 + ny * bend * 0.15;
+    const p = new Path2D();
+    const wm = (w0 + w1) / 2 * 1.02;
+    p.moveTo(bx - nx * w0, by - ny * w0);
+    p.bezierCurveTo(m1x - nx * wm, m1y - ny * wm, tx - nx * w1 * 1.05 - dx * w1 * 1.2, ty - ny * w1 * 1.05 - dy * w1 * 1.2, tx - nx * w1 * 0.75 - dx * w1 * 0.25, ty - ny * w1 * 0.75 - dy * w1 * 0.25);
+    p.quadraticCurveTo(tx + dx * w1 * 0.55, ty + dy * w1 * 0.55, tx + nx * w1 * 0.75 - dx * w1 * 0.25, ty + ny * w1 * 0.75 - dy * w1 * 0.25);
+    p.bezierCurveTo(tx + nx * w1 * 1.05 - dx * w1 * 1.2, ty + ny * w1 * 1.05 - dy * w1 * 1.2, m1x + nx * wm, m1y + ny * wm, bx + nx * w0, by + ny * w0);
+    p.closePath();
+    return { p, tx, ty, dx, dy, nx, ny, bx, by, len, w1, w0 };
   };
-  const A = -Math.PI / 2;
-  finger(332, 322, A + 0.2, 150, 21, 15, 14);    // 새끼
-  finger(298, 302, A + 0.08, 198, 24, 17, 14);   // 약지
-  finger(258, 294, A - 0.02, 214, 25, 18, 12);   // 중지
-  finger(218, 302, A - 0.12, 194, 24, 17, 8);    // 검지
-  // 엄지
-  finger(192, 408, A - 0.78, 140, 30, 21, -14);
-  // 손등
-  const palm = new Path2D();
-  palm.moveTo(188, 300); palm.quadraticCurveTo(262, 272, 350, 310); palm.quadraticCurveTo(366, 390, 336, 470); palm.quadraticCurveTo(255, 486, 172, 472); palm.quadraticCurveTo(152, 380, 188, 300); palm.closePath();
-  g = c.createLinearGradient(170, 290, 360, 470); g.addColorStop(0, '#fbe4d6'); g.addColorStop(0.55, SKIN); g.addColorStop(1, SH);
-  c.lineWidth = 8; c.strokeStyle = OUT; c.stroke(palm); c.fillStyle = g; c.fill(palm);
-  // 손가락 뿌리 덮기(외곽선 이음새 제거) + 마디
-  c.save(); c.clip(palm);
-  c.lineWidth = 3; c.strokeStyle = 'rgba(200,138,118,0.6)';
-  for (const [x, y] of [[216, 314], [258, 306], [300, 312], [334, 330]]) { c.beginPath(); c.arc(x, y + 6, 11, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); }
-  c.lineWidth = 2.5; c.strokeStyle = 'rgba(200,138,118,0.4)';
-  c.beginPath(); c.moveTo(238, 336); c.quadraticCurveTo(232, 400, 226, 458); c.moveTo(286, 338); c.quadraticCurveTo(290, 400, 296, 458); c.stroke();
-  c.beginPath(); c.moveTo(196, 320); c.quadraticCurveTo(250, 300, 300, 318); c.lineWidth = 10; c.strokeStyle = 'rgba(255,245,238,0.45)'; c.stroke();
-  c.restore();
+  // 오른손 손등 (엄지는 왼쪽), 자연스럽게 살짝 벌어진 손가락
+  const F = [
+    fingerPath(314, 330, 0.13, 116, 16, 11.5, 12),  // 새끼
+    fingerPath(282, 314, 0.05, 152, 17.5, 12.5, 13),// 약지
+    fingerPath(248, 308, -0.01, 168, 18, 13, 11),   // 중지
+    fingerPath(213, 316, -0.07, 150, 17.5, 12.5, 8),// 검지
+  ];
+  const thumb = fingerPath(204, 448, -0.62, 108, 21, 13.5, -12);
+  const back = new Path2D();
+  back.moveTo(198, 322);
+  back.bezierCurveTo(230, 300, 292, 300, 330, 334);
+  back.bezierCurveTo(338, 380, 332, 430, 314, 474);
+  back.lineTo(312, 640); back.lineTo(214, 640); back.lineTo(212, 478);
+  back.bezierCurveTo(198, 450, 190, 410, 192, 378);
+  back.bezierCurveTo(193, 352, 194, 336, 198, 322);
+  back.closePath();
+  const shapes = [thumb.p, back, ...F.map(f => f.p)];
+  const mask = document.createElement('canvas'); mask.width = W; mask.height = H;
+  const m = mask.getContext('2d')!; m.fillStyle = '#000'; shapes.forEach(s => m.fill(s));
+  // ── 2) 외곽선: 마스크를 여러 방향으로 살짝 밀어 그린 뒤 위에 피부를 채움 ──
+  const tint = (col: string) => { const t = document.createElement('canvas'); t.width = W; t.height = H; const x = t.getContext('2d')!; x.drawImage(mask, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, W, H); return t; };
+  const line = tint('rgba(150,88,80,0.95)');
+  for (let a = 0; a < 16; a++) { const r = 3.2; c.drawImage(line, Math.cos(a / 16 * Math.PI * 2) * r, Math.sin(a / 16 * Math.PI * 2) * r); }
+  // 피부 기본색 + 빛(왼쪽 위에서)
+  const skin = document.createElement('canvas'); skin.width = W; skin.height = H;
+  const k = skin.getContext('2d')!;
+  let g = k.createLinearGradient(150, 150, 380, 560); g.addColorStop(0, '#fbe0d0'); g.addColorStop(0.45, '#f2c4ae'); g.addColorStop(1, '#e2a68e');
+  k.fillStyle = g; k.fillRect(0, 0, W, H);
+  // 둥근 입체감: 실루엣 안쪽 가장자리를 부드럽게 어둡게 (빛은 왼쪽 위) — 이음새 없이 한 덩어리로
+  { const inv = document.createElement('canvas'); inv.width = W; inv.height = H; const v = inv.getContext('2d')!;
+    v.fillStyle = 'rgba(196,112,96,1)'; v.fillRect(0, 0, W, H); v.globalCompositeOperation = 'destination-out'; v.drawImage(mask, 0, 0);
+    k.globalAlpha = 0.07;
+    for (let r = 3; r <= 15; r += 3) for (let a = 0; a < 12; a++) { const an = a / 12 * Math.PI * 2; k.drawImage(inv, Math.cos(an) * r - 3, Math.sin(an) * r - 3); }
+    k.globalAlpha = 1; }
+  // 손가락 사이 그림자 (겹침 깊이감)
+  for (let i = 0; i < F.length - 1; i++) {
+    const a = F[i], b = F[i + 1];
+    k.save(); k.clip(b.p);
+    k.lineWidth = 10; k.strokeStyle = 'rgba(214,140,122,0.35)';
+    k.beginPath(); k.moveTo(a.bx - a.nx * a.w0, a.by - a.ny * a.w0); k.lineTo(a.bx - a.nx * a.w0 + a.dx * a.len * 0.75, a.by - a.ny * a.w0 + a.dy * a.len * 0.75); k.stroke();
+    k.restore();
+  }
+  // 손등 뼈 살짝, 마디 하이라이트
+  k.lineCap = 'round';
+  for (const f of F) {
+    k.strokeStyle = 'rgba(255,240,232,0.5)'; k.lineWidth = 3.5;
+    k.beginPath(); k.moveTo(f.bx - f.nx * f.w0 * 0.35 + f.dx * 26, f.by - f.ny * f.w0 * 0.35 + f.dy * 26);
+    k.lineTo(f.bx - f.nx * f.w1 * 0.3 + f.dx * f.len * 0.8, f.by - f.ny * f.w1 * 0.3 + f.dy * f.len * 0.8); k.stroke();
+    // 마디 주름 (아주 옅게)
+    for (const q of [0.38, 0.68]) {
+      const px = f.bx + f.dx * f.len * q, py = f.by + f.dy * f.len * q, ww = f.w0 + (f.w1 - f.w0) * q;
+      k.strokeStyle = 'rgba(205,130,115,0.35)'; k.lineWidth = 1.6;
+      k.beginPath(); k.moveTo(px - f.nx * ww * 0.35, py - f.ny * ww * 0.35); k.quadraticCurveTo(px + f.dx * 3, py + f.dy * 3, px + f.nx * ww * 0.15, py + f.ny * ww * 0.15); k.stroke();
+    }
+    // 손톱
+    const nxp = f.tx - f.dx * f.w1 * 0.95, nyp = f.ty - f.dy * f.w1 * 0.95, ang = Math.atan2(f.dy, f.dx);
+    k.save(); k.translate(nxp, nyp); k.rotate(ang);
+    k.beginPath(); k.ellipse(0, 0, f.w1 * 0.95, f.w1 * 0.55, 0, 0, Math.PI * 2);
+    k.fillStyle = 'rgba(255,226,222,0.95)'; k.fill(); k.lineWidth = 1.2; k.strokeStyle = 'rgba(214,150,140,0.7)'; k.stroke();
+    k.beginPath(); k.ellipse(-f.w1 * 0.2, -f.w1 * 0.15, f.w1 * 0.4, f.w1 * 0.14, 0, 0, Math.PI * 2); k.fillStyle = 'rgba(255,255,255,0.8)'; k.fill();
+    k.restore();
+  }
+  // 손등 힘줄 아주 옅게 + 큰 하이라이트
+  k.strokeStyle = 'rgba(214,150,135,0.12)'; k.lineWidth = 2;
+  for (const f of F.slice(1, 4)) { k.beginPath(); k.moveTo(f.bx + f.dx * 8, f.by + f.dy * 8); k.quadraticCurveTo(f.bx - f.dx * 40, f.by + 60, 262 + (f.bx - 262) * 0.35, 460); k.stroke(); }
+  g = k.createRadialGradient(236, 360, 4, 236, 360, 80); g.addColorStop(0, 'rgba(255,240,232,0.35)'); g.addColorStop(1, 'rgba(255,240,232,0)');
+  k.fillStyle = g; k.fillRect(0, 0, W, H);
+  // 손끝·관절 홍조
+  for (const f of F.concat([thumb])) { const rg = k.createRadialGradient(f.tx, f.ty, 0, f.tx, f.ty, f.w1 * 2.2); rg.addColorStop(0, 'rgba(255,150,150,0.28)'); rg.addColorStop(1, 'rgba(255,150,150,0)'); k.fillStyle = rg; k.fillRect(0, 0, W, H); }
+  // 마스크로 피부 오려내기
+  k.globalCompositeOperation = 'destination-in'; k.drawImage(mask, 0, 0);
+  c.drawImage(skin, 0, 0);
+  // 손가락 경계선 (안쪽 선, 가늘게)
+  c.lineCap = 'round'; c.strokeStyle = 'rgba(150,88,80,0.8)'; c.lineWidth = 2.2;
+  for (const f of F.slice(0, 3)) { c.beginPath(); c.moveTo(f.bx - f.nx * f.w0 + f.dx * 18, f.by - f.ny * f.w0 + f.dy * 18); c.bezierCurveTo(f.bx - f.nx * f.w0 * 1.02 + f.dx * f.len * 0.4, f.by - f.ny * f.w0 * 1.02 + f.dy * f.len * 0.4, f.tx - f.nx * f.w1 * 1.0 - f.dx * f.w1 * 2.2, f.ty - f.ny * f.w1 - f.dy * f.w1 * 2.2, f.tx - f.nx * f.w1 * 0.8 - f.dx * f.w1 * 0.6, f.ty - f.ny * f.w1 * 0.8 - f.dy * f.w1 * 0.6); c.stroke(); }
+  // 엄지 경계
+  c.beginPath(); c.moveTo(thumb.bx + thumb.nx * thumb.w0 * 0.6 + thumb.dx * 30, thumb.by + thumb.ny * thumb.w0 * 0.6 + thumb.dy * 30); c.quadraticCurveTo(thumb.bx + thumb.dx * 70 + thumb.nx * 16, thumb.by + thumb.dy * 70 + thumb.ny * 16, thumb.tx + thumb.nx * thumb.w1 * 0.7, thumb.ty + thumb.ny * thumb.w1 * 0.7); c.globalAlpha = 0.5; c.stroke(); c.globalAlpha = 1;
+  // ── 3) 소매: 흰 셔츠 커프 + 남색 재킷 ──
+  const cuff = new Path2D(); cuff.moveTo(200, 500); cuff.quadraticCurveTo(262, 486, 326, 502); cuff.lineTo(332, 546); cuff.quadraticCurveTo(262, 530, 194, 546); cuff.closePath();
+  const jacket = new Path2D(); jacket.moveTo(182, 540); jacket.quadraticCurveTo(262, 522, 344, 542); jacket.lineTo(366, 640); jacket.lineTo(160, 640); jacket.closePath();
+  c.lineWidth = 3; c.strokeStyle = 'rgba(70,52,70,0.95)';
+  g = c.createLinearGradient(190, 0, 334, 0); g.addColorStop(0, '#f6f7fb'); g.addColorStop(0.7, '#e6e8f0'); g.addColorStop(1, '#cfd3e0');
+  c.fillStyle = g; c.fill(cuff); c.stroke(cuff);
+  g = c.createLinearGradient(160, 0, 362, 0); g.addColorStop(0, '#2a2f44'); g.addColorStop(0.45, '#3d4460'); g.addColorStop(1, '#1d2132');
+  c.fillStyle = g; c.fill(jacket); c.stroke(jacket);
+  c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 4; c.beginPath(); c.moveTo(196, 552); c.quadraticCurveTo(250, 540, 300, 546); c.stroke();
   return cv;
 }
 // 닿는 순간의 물결 링
