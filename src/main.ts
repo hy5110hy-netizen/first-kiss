@@ -1062,12 +1062,12 @@ function permModal(kind: 'intro' | 'denied' | 'restricted'): Promise<boolean> {
   $('pdesc').innerHTML = kind === 'intro'
     ? '전면 카메라로 입 모양, 눈, 고개 움직임만 읽어서 조작에 써요.<br>영상은 저장하거나 전송하지 않아요.'
     : kind === 'restricted'
-      ? '이 기기에서는 카메라 사용이 제한되어 있어요.<br>(스크린 타임 또는 기기 관리 설정)'
+      ? '설정에서 <b>카메라</b>를 확인해 주세요.<br>스크린 타임의 콘텐츠 및 개인정보 보호 제한에서 카메라가 막혀 있을 수도 있어요.'
       : '설정에서 <b>카메라</b>를 켜 주세요.<br>켜고 돌아오면 바로 시작돼요.';
   const ok = $('pok') as HTMLButtonElement;
   ok.textContent = kind === 'intro' ? '계속' : '설정 열기';
-  ok.hidden = kind === 'restricted';
-  $('pno').textContent = kind === 'restricted' ? '닫기' : '나중에';
+  $('pno').textContent = '나중에';
+  $('pdiag').textContent = kind === 'intro' ? '' : `상태: ${cam.lastStatus || '-'} · ${cam.errCode || '-'}`;
   m.classList.add('on');
   return new Promise(res => { permWait = res; });
 }
@@ -1085,17 +1085,20 @@ async function enableCamera(): Promise<boolean> {
     st = await cam.requestPermission();
   }
   if (st === 'granted') { camOn(); return true; }
-  await permModal(st === 'restricted' ? 'restricted' : 'denied');
+  // 상태 값이 '꺼짐/제한'이어도 실제로 켜 보고 판단한다
+  const r = await cam.trial();
+  if (r === 'ok') { camOn(); return true; }
+  await permModal(st === 'restricted' && r !== 'unauthorized' ? 'restricted' : 'denied');
   return cam.enabled;
 }
 // 설정에서 돌아왔을 때 다시 확인
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !cam.supported) return;
+  if (!waitingSettings) { const st = await cam.permission(); if (st === 'granted' && cam.error) cam.error = ''; return; }
   const st = await cam.permission();
-  if (st === 'granted') {
-    if (cam.error) cam.error = '';
-    if (waitingSettings) { waitingSettings = false; camOn(); closePerm(true); }
-  }
+  const ok = st === 'granted' || (await cam.trial()) === 'ok';
+  if (ok) { waitingSettings = false; camOn(); closePerm(true); }
+  else $('pdiag').textContent = `상태: ${cam.lastStatus || '-'} · ${cam.errCode || '-'}`;
 });
 // 게임 도중 권한이 없다고 나오면 바로 안내
 cam.onDenied = () => { cam.setEnabled(false); camLabel(); if (!permWait) permModal('denied'); };

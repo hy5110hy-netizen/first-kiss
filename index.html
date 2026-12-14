@@ -90,6 +90,8 @@
   .mbox p { margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: var(--soft); }
   .mbox p b { color: #ffd2e0; }
   .mbox .btn { width: 100%; }
+  .pdiag { display: block; margin: -10px 0 14px; font-size: 11px; color: rgba(255,255,255,.35); }
+  .pdiag:empty { display: none; }
   .pop { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%); z-index: 20; pointer-events: none; font-size: 18px; font-weight: 600; color: #ffd2e0; text-shadow: 0 0 12px rgba(255,120,170,.9), 0 2px 8px rgba(0,0,0,.7); animation: popUp 1.3s ease-out forwards; }
   @keyframes popUp { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8) } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1) } 100% { opacity: 0; transform: translate(-50%, -36px) scale(1) } }
   @keyframes wob { 50% { transform: rotate(-12deg) } }
@@ -221,6 +223,7 @@
     <div class="mico">📷</div>
     <h3 id="ptitle"></h3>
     <p id="pdesc"></p>
+    <small id="pdiag" class="pdiag"></small>
     <button class="btn" id="pok"></button>
     <div><button class="linkbtn" id="pno">나중에</button></div>
   </div>

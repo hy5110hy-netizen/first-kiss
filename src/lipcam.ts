@@ -8,11 +8,11 @@ interface LipTrackerPlugin {
   isSupported(): Promise<{ supported: boolean }>;
   start(): Promise<void>;
   stop(): Promise<void>;
-  checkPermission(): Promise<{ camera: Perm }>;
+  checkPermission(): Promise<{ camera: Perm; raw?: number }>;
   requestPermission(): Promise<{ camera: Perm }>;
   openSettings(): Promise<void>;
   addListener(ev: 'lip', fn: (d: LipData) => void): Promise<PluginListenerHandle>;
-  addListener(ev: 'lipError', fn: (d: { message: string }) => void): Promise<PluginListenerHandle>;
+  addListener(ev: 'lipError', fn: (d: { message: string; code?: string }) => void): Promise<PluginListenerHandle>;
 }
 const LipTracker = registerPlugin<LipTrackerPlugin>('LipTracker');
 
@@ -35,6 +35,9 @@ export const cam = {
   lean: 0,             // 0..1 기준보다 얼마나 다가왔는지
   leanV: 0,            // 다가오는 속도 (m/s)
   starting: false,
+  errCode: '',
+  trialing: false,
+  lastStatus: '',
   raw: 0,
   lastSeen: 0,
   lo: 0.05, hi: 0.35,  // 자동 보정 범위
@@ -47,13 +50,28 @@ export const cam = {
     try { this.enabled = this.supported && localStorage.getItem('lipcam') === '1'; } catch { /* 저장소 없음 */ }
   },
   async permission(): Promise<Perm> {
-    try { return (await LipTracker.checkPermission()).camera; } catch { return 'denied'; }
+    try { const r = await LipTracker.checkPermission(); this.lastStatus = `${r.camera}(${r.raw ?? '?'})`; return r.camera; } catch { this.lastStatus = 'check-failed'; return 'denied'; }
   },
   async requestPermission(): Promise<Perm> {
     try { return (await LipTracker.requestPermission()).camera; } catch { return 'denied'; }
   },
   async openSettings() { try { await LipTracker.openSettings(); } catch { /* 무시 */ } },
   onDenied: null as null | (() => void),
+  // 실제로 카메라를 잠깐 켜 보고 결과를 돌려준다 (권한 상태 값만으로 판단하지 않음)
+  async trial(ms = 2500): Promise<'ok' | 'unauthorized' | 'error'> {
+    const was = this.enabled; this.enabled = true; this.trialing = true; this.error = ''; this.errCode = '';
+    const t0 = performance.now();
+    await this.start();
+    if (this.active) {
+      while (performance.now() - t0 < ms && !this.errCode && this.lastSeen < t0) await new Promise(r => setTimeout(r, 100));
+      await this.stop();
+    }
+    this.trialing = false; this.enabled = was;
+    const code = this.errCode;
+    if (code === 'UNAUTHORIZED' || code === 'DENIED') return 'unauthorized';
+    if (code) return 'error';
+    return 'ok';
+  },
   setEnabled(on: boolean) {
     this.enabled = on && this.supported;
     try { localStorage.setItem('lipcam', this.enabled ? '1' : '0'); } catch { /* 무시 */ }
@@ -61,16 +79,20 @@ export const cam = {
   async start() {
     if (!this.enabled || this.active || this.starting) return;
     this.starting = true;
-    this.error = ''; this.face = false; this.lo = 0.05; this.hi = 0.35; this.base = 0; this.dist = 0; this.lean = 0; this.leanV = 0;
+    this.error = ''; this.errCode = ''; this.face = false; this.lo = 0.05; this.hi = 0.35; this.base = 0; this.dist = 0; this.lean = 0; this.leanV = 0;
     try {
       this.handles.push(await LipTracker.addListener('lip', d => this.onData(d)));
-      this.handles.push(await LipTracker.addListener('lipError', e => { this.error = e.message; }));
+      this.handles.push(await LipTracker.addListener('lipError', e => {
+        this.errCode = e.code || 'ARKIT';
+        this.error = e.code === 'UNAUTHORIZED' ? '카메라 권한이 꺼져 있어요' : '카메라를 켤 수 없어요';
+        if (e.code === 'UNAUTHORIZED' && !this.trialing) { this.stop(); this.onDenied?.(); }
+      }));
       await LipTracker.start();
       this.active = true; this.starting = false;
     } catch (e: any) {
-      this.starting = false;
+      this.starting = false; this.errCode = e?.code || 'ERR';
       this.error = e?.code === 'DENIED' ? '카메라 권한이 꺼져 있어요' : '카메라를 켤 수 없어요';
-      if (e?.code === 'DENIED') this.onDenied?.();
+      if (e?.code === 'DENIED' && !this.trialing) this.onDenied?.();
       await this.stop();
     }
   },

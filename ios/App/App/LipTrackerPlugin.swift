@@ -37,7 +37,8 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     }
 
     @objc func checkPermission(_ call: CAPPluginCall) {
-        call.resolve(["camera": LipTrackerPlugin.cameraStatus()])
+        call.resolve(["camera": LipTrackerPlugin.cameraStatus(),
+                      "raw": AVCaptureDevice.authorizationStatus(for: .video).rawValue])
     }
 
     @objc func requestPermission(_ call: CAPPluginCall) {
@@ -65,23 +66,28 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             call.reject("이 기기는 얼굴 추적(TrueDepth)을 지원하지 않습니다.", "UNSUPPORTED")
             return
         }
-        AVCaptureDevice.requestAccess(for: .video) { granted in
-            DispatchQueue.main.async {
-                guard granted else {
-                    call.reject("카메라 권한이 없습니다.", "DENIED")
-                    return
-                }
-                if self.session == nil {
-                    let s = ARSession()
-                    s.delegate = self
-                    self.session = s
-                }
-                let cfg = ARFaceTrackingConfiguration()
-                cfg.isLightEstimationEnabled = false
-                cfg.maximumNumberOfTrackedFaces = 1
-                self.session?.run(cfg, options: [.resetTracking, .removeExistingAnchors])
-                call.resolve()
+        let runSession = {
+            if self.session == nil {
+                let s = ARSession()
+                s.delegate = self
+                self.session = s
             }
+            let cfg = ARFaceTrackingConfiguration()
+            cfg.isLightEstimationEnabled = false
+            cfg.maximumNumberOfTrackedFaces = 1
+            self.session?.run(cfg, options: [.resetTracking, .removeExistingAnchors])
+            call.resolve(["status": LipTrackerPlugin.cameraStatus()])
+        }
+        // 아직 묻지 않았을 때만 권한 창을 띄우고, 그 외에는 상태 값과 관계없이 일단 실행해 본다.
+        // 실제로 막혀 있으면 ARKit이 didFailWithError(카메라 권한 없음)로 알려 준다.
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                DispatchQueue.main.async {
+                    if granted { runSession() } else { call.reject("카메라 권한이 없습니다.", "DENIED") }
+                }
+            }
+        } else {
+            DispatchQueue.main.async { runSession() }
         }
     }
 
@@ -134,6 +140,11 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     }
 
     public func session(_ session: ARSession, didFailWithError error: Error) {
-        notifyListeners("lipError", data: ["message": error.localizedDescription])
+        let ns = error as NSError
+        let unauthorized = ns.domain == ARError.errorDomain && ns.code == ARError.Code.cameraUnauthorized.rawValue
+        notifyListeners("lipError", data: [
+            "message": error.localizedDescription,
+            "code": unauthorized ? "UNAUTHORIZED" : "ARKIT_\(ns.code)"
+        ])
     }
 }
