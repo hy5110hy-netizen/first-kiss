@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 import ARKit
 import AVFoundation
@@ -12,7 +13,10 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "isSupported", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
     ]
 
     private var session: ARSession?
@@ -20,6 +24,40 @@ public class LipTrackerPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
 
     @objc func isSupported(_ call: CAPPluginCall) {
         call.resolve(["supported": ARFaceTrackingConfiguration.isSupported])
+    }
+
+    private static func cameraStatus() -> String {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return "granted"
+        case .notDetermined: return "prompt"
+        case .restricted: return "restricted"
+        case .denied: return "denied"
+        @unknown default: return "denied"
+        }
+    }
+
+    @objc func checkPermission(_ call: CAPPluginCall) {
+        call.resolve(["camera": LipTrackerPlugin.cameraStatus()])
+    }
+
+    @objc func requestPermission(_ call: CAPPluginCall) {
+        if AVCaptureDevice.authorizationStatus(for: .video) != .notDetermined {
+            call.resolve(["camera": LipTrackerPlugin.cameraStatus()])
+            return
+        }
+        AVCaptureDevice.requestAccess(for: .video) { _ in
+            call.resolve(["camera": LipTrackerPlugin.cameraStatus()])
+        }
+    }
+
+    /// iOS 설정 앱의 '첫 키스' 화면(카메라 권한 스위치가 있는 곳)을 연다.
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
+            call.resolve()
+        }
     }
 
     @objc func start(_ call: CAPPluginCall) {

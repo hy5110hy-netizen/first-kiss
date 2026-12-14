@@ -3,10 +3,14 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
 interface LipData { face: boolean; jaw: number; close: number; pucker: number; funnel: number; blinkL?: number; blinkR?: number; smileL?: number; smileR?: number; tilt?: number; yaw?: number; tongue?: number; dist?: number }
+export type Perm = 'granted' | 'prompt' | 'denied' | 'restricted';
 interface LipTrackerPlugin {
   isSupported(): Promise<{ supported: boolean }>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  checkPermission(): Promise<{ camera: Perm }>;
+  requestPermission(): Promise<{ camera: Perm }>;
+  openSettings(): Promise<void>;
   addListener(ev: 'lip', fn: (d: LipData) => void): Promise<PluginListenerHandle>;
   addListener(ev: 'lipError', fn: (d: { message: string }) => void): Promise<PluginListenerHandle>;
 }
@@ -42,6 +46,14 @@ export const cam = {
     try { this.supported = (await LipTracker.isSupported()).supported; } catch { this.supported = false; }
     try { this.enabled = this.supported && localStorage.getItem('lipcam') === '1'; } catch { /* 저장소 없음 */ }
   },
+  async permission(): Promise<Perm> {
+    try { return (await LipTracker.checkPermission()).camera; } catch { return 'denied'; }
+  },
+  async requestPermission(): Promise<Perm> {
+    try { return (await LipTracker.requestPermission()).camera; } catch { return 'denied'; }
+  },
+  async openSettings() { try { await LipTracker.openSettings(); } catch { /* 무시 */ } },
+  onDenied: null as null | (() => void),
   setEnabled(on: boolean) {
     this.enabled = on && this.supported;
     try { localStorage.setItem('lipcam', this.enabled ? '1' : '0'); } catch { /* 무시 */ }
@@ -57,7 +69,8 @@ export const cam = {
       this.active = true; this.starting = false;
     } catch (e: any) {
       this.starting = false;
-      this.error = e?.code === 'DENIED' ? '카메라 권한이 꺼져 있어요 (설정 > 첫 키스)' : '카메라를 켤 수 없어요';
+      this.error = e?.code === 'DENIED' ? '카메라 권한이 꺼져 있어요' : '카메라를 켤 수 없어요';
+      if (e?.code === 'DENIED') this.onDenied?.();
       await this.stop();
     }
   },

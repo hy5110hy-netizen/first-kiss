@@ -81,6 +81,15 @@
   #tiltcue span { font-size: 15px; color: #fff; padding: 6px 12px; border-radius: 999px; background: rgba(22,16,44,.6); }
   #tiltcue em { font-style: normal; font-size: 18px; font-weight: 600; color: #ff8fb0; text-shadow: 0 0 12px rgba(255,120,170,.8); animation: comboIn .3s ease-out; }
   @keyframes comboIn { from { transform: scale(1.6); opacity: 0 } }
+  .modal { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(5,4,14,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 24px; }
+  .modal.on { display: flex; animation: fadeIn .25s ease-out; }
+  @keyframes fadeIn { from { opacity: 0 } }
+  .mbox { width: min(340px, 100%); text-align: center; padding: 26px 22px 14px; border-radius: 22px; background: rgba(28,20,52,.96); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .mico { font-size: 38px; margin-bottom: 6px; }
+  .mbox h3 { margin: 0 0 10px; font-size: 19px; font-weight: 600; }
+  .mbox p { margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: var(--soft); }
+  .mbox p b { color: #ffd2e0; }
+  .mbox .btn { width: 100%; }
   .pop { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%); z-index: 20; pointer-events: none; font-size: 18px; font-weight: 600; color: #ffd2e0; text-shadow: 0 0 12px rgba(255,120,170,.9), 0 2px 8px rgba(0,0,0,.7); animation: popUp 1.3s ease-out forwards; }
   @keyframes popUp { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8) } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1) } 100% { opacity: 0; transform: translate(-50%, -36px) scale(1) } }
   @keyframes wob { 50% { transform: rotate(-12deg) } }
@@ -205,6 +214,16 @@
   <p class="tip" id="acount"></p>
   <div id="agrid"></div>
   <button class="btn ghost" id="aclose">닫기</button>
+</div>
+
+<div id="perm" class="modal" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <div class="mbox">
+    <div class="mico">📷</div>
+    <h3 id="ptitle"></h3>
+    <p id="pdesc"></p>
+    <button class="btn" id="pok"></button>
+    <div><button class="linkbtn" id="pno">나중에</button></div>
+  </div>
 </div>
 
 <button id="mute" aria-label="소리 켜기/끄기">♪</button>

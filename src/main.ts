@@ -1053,12 +1053,56 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) deepBtn.a
 const camBtn = $('camtog') as HTMLButtonElement;
 const camLabel = () => { camBtn.textContent = cam.enabled ? '📷 카메라 조작: 켜짐' : '📷 카메라 조작: 꺼짐'; camBtn.setAttribute('aria-pressed', String(cam.enabled)); buildTitle(); };
 cam.init().then(() => { camBtn.hidden = !cam.supported; camLabel(); });
+// ── 카메라 권한: 안내 팝업 → 시스템 권한 창 / 꺼져 있으면 설정으로 이동 ──
+let permWait: null | ((ok: boolean) => void) = null;
+let waitingSettings = false;
+function permModal(kind: 'intro' | 'denied' | 'restricted'): Promise<boolean> {
+  const m = $('perm');
+  $('ptitle').textContent = kind === 'intro' ? '카메라로 입술을 읽어요' : '카메라 권한이 꺼져 있어요';
+  $('pdesc').innerHTML = kind === 'intro'
+    ? '전면 카메라로 입 모양, 눈, 고개 움직임만 읽어서 조작에 써요.<br>영상은 저장하거나 전송하지 않아요.'
+    : kind === 'restricted'
+      ? '이 기기에서는 카메라 사용이 제한되어 있어요.<br>(스크린 타임 또는 기기 관리 설정)'
+      : '설정에서 <b>카메라</b>를 켜 주세요.<br>켜고 돌아오면 바로 시작돼요.';
+  const ok = $('pok') as HTMLButtonElement;
+  ok.textContent = kind === 'intro' ? '계속' : '설정 열기';
+  ok.hidden = kind === 'restricted';
+  $('pno').textContent = kind === 'restricted' ? '닫기' : '나중에';
+  m.classList.add('on');
+  return new Promise(res => { permWait = res; });
+}
+function closePerm(ok: boolean) { $('perm').classList.remove('on'); const f = permWait; permWait = null; f?.(ok); }
+$('pok').addEventListener('click', () => {
+  if ($('ptitle').textContent!.includes('꺼져')) { waitingSettings = true; cam.openSettings(); return; } // 돌아오면 자동 확인
+  closePerm(true);
+});
+$('pno').addEventListener('click', () => { waitingSettings = false; closePerm(false); });
+function camOn() { cam.error = ''; cam.setEnabled(true); camLabel(); popReward('📷 카메라가 켜졌어요'); }
+async function enableCamera(): Promise<boolean> {
+  let st = await cam.permission();
+  if (st === 'prompt') {
+    if (!(await permModal('intro'))) return false;
+    st = await cam.requestPermission();
+  }
+  if (st === 'granted') { camOn(); return true; }
+  await permModal(st === 'restricted' ? 'restricted' : 'denied');
+  return cam.enabled;
+}
+// 설정에서 돌아왔을 때 다시 확인
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !cam.supported) return;
+  const st = await cam.permission();
+  if (st === 'granted') {
+    if (cam.error) cam.error = '';
+    if (waitingSettings) { waitingSettings = false; camOn(); closePerm(true); }
+  }
+});
+// 게임 도중 권한이 없다고 나오면 바로 안내
+cam.onDenied = () => { cam.setEnabled(false); camLabel(); if (!permWait) permModal('denied'); };
 camBtn.addEventListener('click', async () => {
-  cam.setEnabled(!cam.enabled); camLabel();
-  if (!cam.enabled) return;
-  // 켤 때 바로 권한을 받아 둔다 (키스 도중 팝업이 뜨지 않도록)
-  camBtn.disabled = true; await cam.start(); await cam.stop(); camBtn.disabled = false;
-  if (cam.error) { camBtn.textContent = '📷 ' + cam.error; cam.setEnabled(false); camBtn.setAttribute('aria-pressed', 'false'); }
+  if (cam.enabled) { cam.setEnabled(false); camLabel(); return; }
+  camBtn.disabled = true;
+  try { await enableCamera(); } finally { camBtn.disabled = false; }
 });
 (window as any).__cam = cam; (window as any).__fps = () => app.ticker.FPS;
 function buildTitle() {
