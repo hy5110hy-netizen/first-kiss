@@ -3,6 +3,9 @@
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8  — App Store Connect API 키 (역할: Admin)
 #   APPLE_TEAM_ID                           — 개발자 팀 ID (10자리)
 #   BUNDLE_ID (선택)                         — 기본값 com.firstkiss.prototype
+require 'shellwords'
+require 'fileutils'
+
 default_platform(:ios)
 
 platform :ios do
@@ -28,22 +31,48 @@ platform :ios do
       targets: ["App"]
     )
 
-    # 자동 서명 + 클라우드 서명: 인증서/프로파일 파일 없이 API 키로 빌드·배포
+    # 1) 서명 없이 아카이브 → 개발용 인증서를 만들지 않는다 (빌드마다 인증서가 쌓이던 문제 해결)
+    # 2) 내보내기 단계에서만 API 키로 클라우드 서명 (Apple이 관리하는 배포 인증서를 재사용)
     auth = "-allowProvisioningUpdates -authenticationKeyPath #{key_path} " \
            "-authenticationKeyID #{ENV['ASC_KEY_ID']} -authenticationKeyIssuerID #{ENV['ASC_ISSUER_ID']}"
-    build_app(
-      project: "App.xcodeproj",
-      scheme: "App",
-      configuration: "Release",
-      export_method: "app-store-connect",
-      clean: true,
-      output_directory: "build",
-      xcargs: auth,
-      export_team_id: team_id
-    )
+    # 레인 코드는 fastlane 폴더에서 실행되므로 App.xcodeproj가 있는 폴더(ios/App)를 직접 찾는다
+    root = [Dir.pwd, File.expand_path("..", Dir.pwd)].find { |d| File.exist?(File.join(d, "App.xcodeproj")) }
+    UI.user_error!("App.xcodeproj 위치를 찾을 수 없습니다") unless root
+    archive = File.join(root, "build", "App.xcarchive")
+    out_dir = File.join(root, "build", "out")
+    opts = File.join(root, "build", "ExportOptions.plist")
+    FileUtils.rm_rf(File.join(root, "build"))
+    FileUtils.mkdir_p(out_dir)
+
+    sh("cd #{root.shellescape} && set -o pipefail && xcodebuild -project App.xcodeproj -scheme App -configuration Release " \
+       "-destination 'generic/platform=iOS' -archivePath #{archive.shellescape} " \
+       "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' " \
+       "clean archive | xcbeautify")
+
+    File.write(opts, <<~PLIST)
+      <?xml version="1.0" encoding="UTF-8"?>
+      <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+      <plist version="1.0">
+      <dict>
+        <key>method</key><string>app-store-connect</string>
+        <key>teamID</key><string>#{team_id}</string>
+        <key>signingStyle</key><string>automatic</string>
+        <key>destination</key><string>export</string>
+        <key>uploadSymbols</key><true/>
+        <key>manageAppVersionAndBuildNumber</key><false/>
+      </dict>
+      </plist>
+    PLIST
+
+    sh("cd #{root.shellescape} && xcodebuild -exportArchive -archivePath #{archive.shellescape} " \
+       "-exportPath #{out_dir.shellescape} -exportOptionsPlist #{opts.shellescape} #{auth}")
+
+    ipa = Dir[File.join(out_dir, "*.ipa")].first
+    UI.user_error!("IPA를 찾을 수 없습니다") unless ipa
 
     upload_to_testflight(
       api_key: api_key,
+      ipa: ipa,
       skip_waiting_for_build_processing: true,
       distribute_external: false
     )
