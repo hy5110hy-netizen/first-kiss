@@ -6,6 +6,7 @@ const mocBuf = (() => { const b64 = mocURL.split(',')[1]; const bin = atob(b64);
 (Live2DLoader as any).middlewares.unshift((ctx: any, next: any) => { if (String(ctx.url).endsWith('.moc3')) { ctx.result = mocBuf.slice(0); return Promise.resolve(); } return next(); });
 import { Sound } from './audio';
 import { cam } from './lipcam';
+import { voice } from './voice';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 const native = Capacitor.isNativePlatform();
@@ -482,7 +483,7 @@ function say(who: string, text: string, ms = 0) {
   (el.querySelector('.who') as HTMLElement).textContent = who;
   (el.querySelector('.txt') as HTMLElement).textContent = text;
   el.classList.add('on');
-  if (who === '하루') S.talk = Math.min(2.6, 0.4 + text.length * 0.07);
+  if (who === '하루') { S.talk = Math.min(2.6, 0.4 + text.length * 0.07); voice.speak(text, K.on || S.stage === 'forehead' || S.dist > 0.5); }
   clearTimeout(subTimer);
   const dur = ms || 1600 + text.length * 75;
   subTimer = setTimeout(() => el.classList.remove('on'), dur);
@@ -687,8 +688,8 @@ function startKiss() {
   S.approach = approachScore();
   S.phase = 'kiss'; S.holding = false; S.her = 'CLOSED'; S.herDur = 1e9; S.dist = 1;
   K = K0(); K.on = true; K.herPh = -Math.PI / 2; herHist.length = 0;
-  { const sur = [...CH.surprises].sort(() => Math.random() - 0.5).slice(0, 2); const base = (['peek', 'tilt', 'tease'] as string[]).sort(() => Math.random() - 0.5);
-    K.evQ = [base[0], sur[0], base[1], base[2], sur[1], 'peek']; }
+  // 이벤트는 키스 한 번에 3개만: 고개 기울이기(항상 먼저) → 돌발 상황 1번 → 실눈 또는 장난
+  K.evQ = ['tilt', pick(CH.surprises), Math.random() < 0.5 ? 'peek' : 'tease'];
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
   $('kguide').innerHTML = (cam.enabled ? '하루의 입술을 따라 천천히 열고 닫아 보세요' : '하루의 입술을 따라 화면을 위아래로 드래그하세요') + '<br>하루의 볼·머리·목·허리를 직접 터치해 보세요';
@@ -757,7 +758,7 @@ function award(id: string) {
   run.cards.push(id);
   if (!album.has(id)) { newCards.add(id); album.add(id, snap()); }
 }
-function evStart(type: Ev['type']) {
+function evStart(type: Ev['type'], skey = '') {
   const dir = Math.random() < 0.5 ? -1 : 1;
   K.ev = { type, t: 0, dur: type === 'peek' ? 2 : type === 'tease' ? 3.2 : 99, dir, acc: 0, done: false, d0: cam.dist, dx: 0 };
   S.lineCD = 0;
@@ -773,8 +774,8 @@ function evStart(type: Ev['type']) {
   }
   if (type === 'tease') { say('', '(하루가 장난스럽게 입술을 살짝 뗀다… 기다려 볼까?)', 2000); sound.giggle(); }
   if (type === 'surprise') {
-    const key = K.evQ.find(k => SURPRISES[k]) || pick(CH.surprises);
-    K.evQ = K.evQ.filter(k => k !== key); K.ev.key = key;
+    const key = skey && SURPRISES[skey] ? skey : pick(CH.surprises);
+    K.ev.key = key;
     const sp = SURPRISES[key];
     say('', sp.cue, 2400);
     if (sp.sfx === 'phone') sound.phone();
@@ -814,7 +815,7 @@ function evStep(dt: number) {
     K.angled = ang;
     if (K.breathing > 0 || K.bond > 0.92 || K.t < 4) return;
     K.evT -= dt;
-    if (K.evT <= 0 && K.evQ.length) { const nx = K.evQ.shift()!; evStart(SURPRISES[nx] ? 'surprise' : nx as Ev['type']); if (K.ev && SURPRISES[nx]) K.evQ.unshift(nx); }
+    if (K.evT <= 0 && K.evQ.length) { const nx = K.evQ.shift()!; if (SURPRISES[nx]) evStart('surprise', nx); else evStart(nx as Ev['type']); }
     return;
   }
   const e = K.ev; e.t += dt;
@@ -874,7 +875,7 @@ function evStep(dt: number) {
       else if (e.t > 2.2) { sound.smack(0.3, 1.4); K.pulse = 1; buzz(1); K.bond = clamp(K.bond + 0.07); S.lineCD = 3; say('', '(쪽. 하루가 먼저 다시 입을 맞춘다)', 2000); award('tease'); pieces.add(2); popReward('+2 ♥'); heartsBurst(8); evEnd(1.2); }
     }
   }
-  if (e.t >= e.dur) { K.ev = null; K.evT = 5 + Math.random() * 3; }
+  if (e.t >= e.dur) { K.ev = null; K.evT = 10 + Math.random() * 3; }
 }
 function kissStep(dt: number) {
   if (!K.on) return;
@@ -1128,7 +1129,7 @@ function reset() {
   Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, rot: 0, moodShown: 0.42 });
   qCancel?.(); $('tiltcue').classList.remove('on'); run.cards = []; run.pieces = 0; run.tongueN = 0; run.tongueCD = 0; S.meong = 0; newCards.clear(); S.smileWin = false; (S as any).smiled = false; (S as any).unlockedNext = false;
   Object.assign(S, { camHold: false, touchHold: false, startleCD: 0 }); if (cam.error) cam.error = '';
-  flash.alpha = 0; hearts.removeChildren(); K = K0(); hv.loc = ''; handSpr.alpha = 0; S.kb = 0; (S as any).kissOk = undefined; (S as any).kissSync = 0;
+  voice.stop(); flash.alpha = 0; hearts.removeChildren(); K = K0(); hv.loc = ''; handSpr.alpha = 0; S.kb = 0; (S as any).kissOk = undefined; (S as any).kissSync = 0;
   document.querySelectorAll('#hands button').forEach(b => b.classList.remove('on'));
   $('khud').classList.remove('on'); $('kissui').classList.remove('on');
   if (sound.started) sound.music.gain.setTargetAtTime(0.32, sound.ctx.currentTime, 0.5);
@@ -1294,7 +1295,11 @@ $('rnext').addEventListener('click', () => { $('result').classList.remove('on');
 $('rhome').addEventListener('click', () => { $('result').classList.remove('on'); reset(); S.phase = 'title'; S.dist = 0; buildTitle(); $('title').classList.add('on'); });
 $('albumbtn').addEventListener('click', () => { buildAlbum(); $('title').classList.remove('on'); $('album').classList.add('on'); });
 $('aclose').addEventListener('click', () => { $('album').classList.remove('on'); buildTitle(); $('title').classList.add('on'); });
-$('mute').addEventListener('click', () => { sound.start(); sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? '×' : '♪'; });
+$('mute').addEventListener('click', () => { sound.start(); sound.setMuted(!sound.muted); voice.muted = sound.muted; if (sound.muted) voice.stop(); $('mute').textContent = sound.muted ? '×' : '♪'; });
+const voiceBtn = $('voicetog') as HTMLButtonElement;
+const voiceLabel = () => { voiceBtn.textContent = voice.enabled ? '🔈 하루 목소리: 켜짐' : '🔈 하루 목소리: 꺼짐'; voiceBtn.setAttribute('aria-pressed', String(voice.enabled)); };
+voiceLabel(); voice.init();
+voiceBtn.addEventListener('click', () => { voice.setEnabled(!voice.enabled); voiceLabel(); if (voice.enabled) voice.speak('…오늘, 진짜 즐거웠어요.'); });
 
 // ───────────────── 메인 루프 ─────────────────
 app.ticker.add(() => {

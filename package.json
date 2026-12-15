@@ -1,6 +1,6 @@
 {
   "name": "first-kiss",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "첫 키스 — Live2D 프로토타입",
   "scripts": {
     "dev": "vite",

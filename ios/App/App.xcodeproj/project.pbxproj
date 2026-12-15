@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1F0C0DE00000000000000B3 /* HaruVoicePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0DE00000000000000A3 /* HaruVoicePlugin.swift */; };
 		A1F0C0DE00000000000000B2 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0DE00000000000000A2 /* MainViewController.swift */; };
 		A1F0C0DE00000000000000B1 /* LipTrackerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0DE00000000000000A1 /* LipTrackerPlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -20,6 +21,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A1F0C0DE00000000000000A3 /* HaruVoicePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HaruVoicePlugin.swift; sourceTree = "<group>"; };
 		A1F0C0DE00000000000000A2 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		A1F0C0DE00000000000000A1 /* LipTrackerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LipTrackerPlugin.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -68,6 +70,7 @@
 			children = (
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				A1F0C0DE00000000000000A3 /* HaruVoicePlugin.swift */,
 				A1F0C0DE00000000000000A2 /* MainViewController.swift */,
 				A1F0C0DE00000000000000A1 /* LipTrackerPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -162,6 +165,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				A1F0C0DE00000000000000B3 /* HaruVoicePlugin.swift in Sources */,
 				A1F0C0DE00000000000000B2 /* MainViewController.swift in Sources */,
 				A1F0C0DE00000000000000B1 /* LipTrackerPlugin.swift in Sources */,
 			);
@@ -311,7 +315,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7.0;
+				MARKETING_VERSION = 0.7.1;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.firstkiss.prototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -333,7 +337,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7.0;
+				MARKETING_VERSION = 0.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.firstkiss.prototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
