@@ -36,6 +36,14 @@
   #hold { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 14px; white-space: nowrap; color: var(--soft); pointer-events: none; opacity: 0; transition: opacity .5s, background .2s, transform .2s; }
   #hold.on { opacity: 1; }
   #hold.press { background: rgba(255,143,176,.28); transform: translateX(-50%) scale(.97); color: #fff; }
+  #hold.beat .dot { animation: beatDot .32s ease-out; }
+  #hold.beat { animation: beatRing .5s ease-out; }
+  #hold.hit { animation: hitPop .28s ease-out; }
+  #hold.sig { border-color: rgba(255,170,200,.75); color: #ffe3ec; background: rgba(255,120,170,.18); }
+  @keyframes beatDot { 0% { transform: scale(1) } 30% { transform: scale(1.9); box-shadow: 0 0 22px var(--rose) } 100% { transform: scale(1) } }
+  @keyframes beatRing { 0% { box-shadow: 0 0 0 0 rgba(255,143,176,.55) } 100% { box-shadow: 0 0 0 16px rgba(255,143,176,0) } }
+  @keyframes hitPop { 0% { transform: translateX(-50%) scale(1.08) } 100% { transform: translateX(-50%) scale(1) } }
+  .skipbtn { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(24px, env(safe-area-inset-bottom)) + 70px); z-index: 7; font: inherit; font-size: 13px; padding: 8px 14px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--soft); cursor: pointer; }
   #hold .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rose); box-shadow: 0 0 10px var(--rose); }
 
   #choices { position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 8px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; width: min(460px, 90vw); }
@@ -156,7 +164,8 @@
 </div>
 
 <div id="sub"><div class="who"></div><div class="txt serif"></div></div>
-<div id="hold"><span class="dot"></span><span>누르고 있으면 다가갑니다</span></div>
+<div id="hold"><span class="dot"></span><span>두근, 할 때 화면을 톡</span></div>
+<button id="skip" class="skipbtn" hidden>건너뛰기 ⏭</button>
 <div id="choices"></div>
 
 
@@ -184,8 +193,8 @@
   <div class="chaps" id="chapters"></div>
   <div class="rules">
     <div id="rule1"><b>누르기</b><span>화면(또는 스페이스)을 누르고 있으면 다가갑니다.</span></div>
-    <div><b>읽기</b><span>그녀가 눈을 맞출 때 다가가세요. 시선을 피하면 멈추세요.</span></div>
-    <div><b>서두름</b><span>한 번에 너무 오래 다가가면 그녀가 당신을 밀어냅니다.</span></div>
+    <div><b>읽기</b><span>그녀가 눈을 맞출 때만. 입술을 힐끗 보면 기회, 입술을 깨물면 기다려 주세요.</span></div>
+    <div><b>서두름</b><span>쉬지 않고 계속 다가가거나 엇박에 다가가면 그녀가 당신을 밀어냅니다.</span></div>
     <div><b>망설임</b><span>기회를 너무 놓치면 분위기가 식습니다.</span></div>
   </div>
   <button class="btn" id="start">시작하기</button>

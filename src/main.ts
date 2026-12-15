@@ -92,7 +92,7 @@ function setChapter(i: number) {
   sound.setWeather(CH.weather);
 }
 function weather(dt: number) {
-  const W = app.screen.width, H = app.screen.height, e = Math.pow(S.dist, 1.25);
+  const W = app.screen.width, H = app.screen.height, e = Math.pow(vd(), 1.25);
   if (CH.weather !== 'none') for (const w of wParts) {
     if (CH.weather === 'rain') {
       w.y += w.v * dt * 1.6; w.x -= dt * 0.05;
@@ -137,7 +137,8 @@ app.stage.addChild(keyLight, rimCool, vig, edge, ghostLayer, lipLayer, handGlow,
 type Her = 'LOOK' | 'SHY' | 'AWAY' | 'CLOSED';
 const S = {
   phase: 'load' as 'load' | 'title' | 'intro' | 'play' | 'choice' | 'kiss' | 'end',
-  dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0,
+  dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, distT: 0, beatAt: 0, taps: 0, good: 0, perfect: 0, rush: 0, tapCD: 0, stepFx: 0, streak: 0, tappedBeat: false,
+  sig: '' as '' | 'lips' | 'hair' | 'bite', sigT: 0, sigDur: 0, sigCD: 4, sigTapped: false, sigPaid: false, stage: '' as '' | 'forehead', fhits: 0,
   her: 'LOOK' as Her, herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, t: 0, playT: 0,
   choice2: false, lineCD: 0, misses: 0, ending: '' as '' | 'kiss' | 'push' | 'cold',
   shake: 0, leave: 0, rot: 0, talk: 0, blinkT: 2, blink: 0, breathPh: 0, glanceT: 0,
@@ -205,7 +206,7 @@ P.ParamEyeOpen = T.ParamEyeOpen = 1;
 // ───────────────── 레이아웃 & 카메라 ─────────────────
 function camera(dt: number) {
   const W = app.screen.width, H = app.screen.height, t = S.t;
-  const d = S.dist, e = Math.pow(d, 1.25);
+  const d = vd(), e = Math.pow(d, 1.25);
   // 배경: 커버 + 근접 시 줌 + 흐림
   const bs = Math.max(W / 2400, H / 1500) * (1.12 + e * 0.2);
   for (const b of [bgSharp, bgSoft]) { b.scale.set(b === bgSoft ? bs * 2 : bs); b.position.set(W / 2 + Math.sin(t * 0.13) * 10 - (P.ParamAngleX || 0) * 0.6, H * 0.5 + Math.sin(t * 0.17) * 6); }
@@ -298,7 +299,7 @@ function camera(dt: number) {
 
 // ───────────────── 하루의 표정 (Live2D 파라미터) ─────────────────
 function faceTargets(dt: number) {
-  const t = S.t, m = S.mood, d = S.dist, ten = S.tension, side = S.side;
+  const t = S.t, m = S.mood, d = vd(), ten = S.tension, side = S.side;
   const set = (k: string, v: number) => (T[k] = v);
   set('ParamTear', 0);
   switch (S.her) {
@@ -362,6 +363,12 @@ function faceTargets(dt: number) {
     if (K.angled) { T.ParamEyeSmile += 0.15; }
     if (ev?.type === 'tease') { T.ParamMouthForm = 1; T.ParamEyeOpen = 0.35; T.ParamEyeSmile = 0.9; T.ParamAngleY -= 5 * K.away; }
     if (ev?.type === 'surprise' && !ev.done) { T.ParamEyeOpen = 0.6; T.ParamEyeBallX = 0.5; T.ParamAngleX += 6; }
+  }
+  if (S.phase === 'play' && !K.on) {
+    if (S.sig === 'lips') { T.ParamEyeBallY = -0.75; T.ParamEyeBallX = 0; T.ParamEyeOpen = 0.75; T.ParamTere = 1; }
+    if (S.sig === 'hair') { T.ParamAngleZ += 10; T.ParamEyeSmile = 0.6; T.ParamMouthForm = 0.8; }
+    if (S.sig === 'bite') { T.ParamMouthForm = -0.8; T.ParamMouthOpenY = 0; T.ParamEyeBallY = -0.4; T.ParamEyeOpen = 0.8; T.ParamTere = 1; T.ParamBrowY += 0.2; }
+    if (S.stage === 'forehead' && S.her !== 'CLOSED') { T.ParamEyeOpen = 0.35 - S.fhits * 0.08; T.ParamEyeBallY = -0.5; T.ParamAngleY -= 6; T.ParamTere = 1; T.ParamMouthOpenY = 0.15; }
   }
   if (S.meong > 0 && !K.on) { T.ParamEyeSmile = 0.9; T.ParamEyeOpen = 0.5; T.ParamMouthForm = run.tongueN > 4 ? -0.6 : 1; T.ParamAngleZ = 8; }
   if (S.smileWin) { T.ParamEyeOpen = 0.65; T.ParamEyeSmile = 0.85; T.ParamMouthForm = 1; T.ParamTere = 1; T.ParamEyeBallY = -0.1; T.ParamAngleZ = -6; }
@@ -481,7 +488,8 @@ function say(who: string, text: string, ms = 0) {
   subTimer = setTimeout(() => el.classList.remove('on'), dur);
   return dur;
 }
-async function line(who: string, text: string, ms = 0) { const d = say(who, text, ms); await sleep(d + 250); }
+let skipIntro = false;
+async function line(who: string, text: string, ms = 0) { if (skipIntro) return; const d = say(who, text, ms); await sleep(d + 250); }
 function react(list: string[], who = '하루', cd = 4) {
   if (S.lineCD > 0 || S.phase !== 'play') return;
   S.lineCD = cd; say(who, pick(list));
@@ -502,11 +510,16 @@ function hud() {
   ($('meter').firstElementChild as HTMLElement).style.width = (S.moodShown * 100).toFixed(1) + '%';
   $('hfill').setAttribute('y', String(22 - S.moodShown * 19));
   const st = [0.2, 0.45, 0.7, 0.9];
-  $('dist').querySelectorAll('b').forEach((b, i) => b.classList.toggle('on', S.dist >= st[i]));
+  $('dist').querySelectorAll('b').forEach((b, i) => b.classList.toggle('on', vd() >= st[i]));
   const h = $('hold');
   h.classList.toggle('on', S.phase === 'play');
-  h.classList.toggle('press', S.holding && S.phase === 'play');
-  (h.lastElementChild as HTMLElement).textContent = S.holding ? '다가가는 중…' : S.her === 'CLOSED' ? '지금이에요' : cam.face ? '얼굴을 화면에 가까이 하면 다가갑니다' : '누르고 있으면 다가갑니다';
+  S.stepFx = Math.max(0, S.stepFx - 0.05);
+  h.classList.toggle('press', S.stepFx > 0 && S.phase === 'play');
+  const msg = S.stage === 'forehead' ? (S.her === 'CLOSED' ? '지금, 두근에 맞춰 톡' : `박자에 맞춰 살며시 톡 · ${'●'.repeat(S.fhits)}${'○'.repeat(3 - S.fhits)}`)
+    : S.sig === 'lips' ? '지금 다가가면 좋아요 💗' : S.sig === 'bite' ? '가만히… 기다려 보세요' : S.sig === 'hair' ? '긴장이 풀렸어요'
+    : S.her === 'AWAY' ? '잠깐 멈춰요' : S.her === 'SHY' ? '시선을 피하는 중…' : '두근, 할 때 화면을 톡';
+  if ((h.lastElementChild as HTMLElement).textContent !== msg) (h.lastElementChild as HTMLElement).textContent = msg;
+  h.classList.toggle('sig', !!S.sig || S.stage === 'forehead');
   if (K.on) {
     K.heartK = lerp(K.heartK, K.bond, 0.12);
     $('kfill').setAttribute('y', String(22 - K.heartK * 19));
@@ -518,9 +531,15 @@ function hud() {
   }
 }
 sound.onBeat = () => {
+  S.beatAt = performance.now();
+  // 한 박자를 쉬면 연속 기록이 끊긴다 (반 박자 늦게 확인)
+  setTimeout(() => { if (!S.tappedBeat) S.streak = 0; S.tappedBeat = false; }, 30000 / Math.max(60, sound.bpm));
   const el = $('heart');
   el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
-  if (S.phase === 'play' && S.dist > 0.5) buzz(S.dist > 0.8 ? 1 : 0);
+  if (S.phase === 'play') {
+    buzz(vd() > 0.6 ? 1 : 0);
+    const hb = $('hold'); hb.classList.remove('beat'); void hb.offsetWidth; hb.classList.add('beat');
+  }
   if (K.on) { buzz(K.inten > 0.6 ? 1 : 0); $('kheart').animate([{ transform: 'scale(1)' }, { transform: `scale(${1.1 + K.bond * 0.15})` }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' }); }
 };
 
@@ -531,13 +550,12 @@ const L = {
   close: ['심장 소리… 들릴 것 같아요.', '……', '(하루의 숨결이 가까워진다)'],
   cold: ['바람이… 좀 차네요.', '…벌써 시간이 이렇게 됐네.', '(하루가 머리카락을 귀 뒤로 넘긴다)'],
 };
+function vd() { return S.dist <= 0.66 ? S.dist / 0.66 * 0.88 : 0.88 + (S.dist - 0.66) / 0.34 * 0.12; }
 function nextHer() {
   const r = Math.random(), prev = S.her;
   S.herT = 0;
   if (S.tension > 0.45) { S.her = 'AWAY'; S.herDur = 1.4 + r * 1.2; }
-  else if (prev === 'LOOK' && S.dist >= 0.8 && S.mood >= 0.7 && S.tension < 0.3) {
-    S.her = 'CLOSED'; S.herDur = 3.4; say('', '(하루가 살며시 눈을 감는다)', 2600); sound.chime('soft');
-  } else if (prev === 'LOOK') { S.her = 'SHY'; S.herDur = 0.8 + r * (1.4 - S.mood * 0.6); }
+  else if (prev === 'LOOK') { S.her = 'SHY'; S.herDur = 0.8 + r * (1.4 - S.mood * 0.6); }
   else { S.her = 'LOOK'; S.herDur = 1.5 + S.mood * 2.4 + r * 0.8; }
   if (S.her !== prev && (S.her === 'SHY' || S.her === 'AWAY')) S.side = Math.random() < 0.5 ? -1 : 1;
   if (S.her === 'SHY' && Math.random() < 0.3) react(L.shy);
@@ -550,25 +568,16 @@ function step(dt: number) {
   S.herT += dt;
   if (S.herT > S.herDur) {
     if (S.her === 'CLOSED') { // 기회를 놓침
-      S.mood -= 0.18; S.misses++; S.her = 'LOOK'; S.herT = 0; S.herDur = 2;
+      S.mood -= 0.18; S.misses++; S.her = 'LOOK'; S.herT = 0; S.herDur = S.stage === 'forehead' ? 1e9 : 2; S.fhits = 0;
       S.lineCD = 0; react(['…아, 하하. 아니에요.', '(하루가 눈을 뜨고 어색하게 웃는다)'], '하루', 3);
-    } else nextHer();
+    } else if (S.stage === 'forehead') { S.her = 'LOOK'; S.herT = 0; S.herDur = 1e9; }
+    else nextHer();
   }
   const her = S.her;
-  // 카메라: 얼굴을 가까이 가져가면 다가감, 너무 빨리 들이대면 그녀가 놀람
-  if (cam.face) {
-    const want = cam.lean > (S.camHold ? 0.22 : 0.35);
-    if (want !== S.camHold) { S.camHold = want; S.holding = want || S.touchHold; }
-    S.startleCD = Math.max(0, S.startleCD - dt);
-    if (cam.leanV > 0.22 && S.startleCD <= 0 && her !== 'CLOSED' && S.dist > 0.15) {
-      S.startleCD = 3; S.tension += 0.22; S.shake = 0.4; buzz(1); sound.breathe(true, 0.7, true, 0.3);
-      S.lineCD = 0; react(['앗…! 깜짝이야.', '어, 어…!', '(하루가 움찔 놀란다)'], '하루', 3);
-    }
-  }
   // 혀 내밀기(메롱): 다가가는 동안의 장난. 키스 중에는 쓰지 않는다.
   run.tongueCD = Math.max(0, run.tongueCD - dt); S.meong = Math.max(0, S.meong - dt);
   if (cam.face && cam.tongue > 0.45) run.tongueAcc += dt; else run.tongueAcc = 0;
-  if (run.tongueAcc > 0.3 && run.tongueCD <= 0 && !S.holding) {
+  if (run.tongueAcc > 0.3 && run.tongueCD <= 0) {
     run.tongueCD = 6; run.tongueAcc = 0;
     if (her === 'LOOK' || her === 'CLOSED') {
       run.tongueN++; S.meong = 2.2; S.lineCD = 0;
@@ -578,45 +587,100 @@ function step(dt: number) {
       else { S.mood -= 0.05; react(['…장난 그만 치고요.', '(하루가 살짝 입을 삐죽인다)'], '하루', 0); }
     }
   }
-  if (S.holding) {
-    S.holdTime += dt;
-    const cap = her === 'CLOSED' ? 1 : 0.86;
-    const sp = her === 'CLOSED' ? 0.45 : 0.055 * (1 - S.dist * 0.3);
-    if (S.dist < cap) S.dist = Math.min(cap, S.dist + sp * dt);
-    if (her === 'LOOK') { S.mood += 0.05 * dt; S.tension -= 0.03 * dt; }
-    if (her === 'SHY') { S.tension += 0.13 * dt; S.mood += 0.01 * dt; }
-    if (her === 'AWAY') S.tension += 0.42 * dt;
-    if (her === 'CLOSED') S.mood += 0.1 * dt;
-    if (S.holdTime > 1.4 && her !== 'CLOSED') S.tension += (S.holdTime - 1.4) * 0.16 * dt;   // 서두름
-    if (S.dist > S.mood + 0.24 && her !== 'CLOSED') S.tension += 0.35 * dt;              // 마음보다 앞섬
-    if (S.dist >= 0.86 && her !== 'CLOSED') S.tension += 0.55 * dt;                       // 신호 없이 키스 시도
-    S.waitT = 0;
-  } else {
-    S.holdTime = Math.max(0, S.holdTime - dt * 2.5);
-    S.tension -= (her === 'AWAY' ? 0.16 : her === 'LOOK' ? 0.11 : 0.08) * dt;
-    S.waitT += dt;
-    if (S.waitT > 2.5) { S.mood -= (her === 'LOOK' ? 0.022 : 0.01) * dt; if (S.waitT > 4) react(L.cold, '하루', 6); }
+  // 거리는 목표값을 부드럽게 따라감
+  S.dist += (S.distT - S.dist) * (1 - Math.exp(-dt * 6));
+  S.tapCD = Math.max(0, S.tapCD - dt); S.rush = Math.max(0, S.rush - dt * 0.9);
+  S.tension -= (her === 'AWAY' ? 0.16 : her === 'LOOK' ? 0.11 : 0.08) * dt;
+  S.waitT += dt;
+  if (S.waitT > 4 && S.stage !== 'forehead' && !S.sig) { S.mood -= (her === 'LOOK' ? 0.022 : 0.01) * dt; if (S.waitT > 6) react(L.cold, '하루', 6); }
+  // ── 하루의 신호 ──
+  if (S.sig) {
+    S.sigT += dt;
+    if (S.sigT >= S.sigDur) {
+      if (S.sig === 'bite' && !S.sigTapped) {   // 기다려 주면 하루가 먼저 다가온다
+        S.distT = Math.min(0.66, S.distT + 0.1); S.mood += 0.06; buzz(1); sound.sigh(0.35); pieces.add(1); popReward('+1 ♥');
+        S.lineCD = 0; react(['(하루가 먼저, 살짝 다가온다)', '(하루가 한 걸음 다가와 당신을 올려다본다)'], '', 3);
+      }
+      S.sig = ''; S.sigCD = 3 + Math.random() * 2.5;
+    }
+  } else if (S.stage !== 'forehead' && her === 'LOOK' && S.dist > 0.08) {
+    S.sigCD -= dt;
+    if (S.sigCD <= 0) {
+      const r = Math.random();
+      S.sig = S.tension > 0.3 && r < 0.5 ? 'hair' : r < 0.45 ? 'lips' : r < 0.75 && S.mood > 0.45 ? 'bite' : 'hair';
+      S.sigT = 0; S.sigTapped = false; S.sigPaid = false; S.lineCD = 0;
+      if (S.sig === 'lips') { S.sigDur = 1.8; say('', '(하루가 당신의 입술을 힐끗 본다)', 1700); }
+      if (S.sig === 'hair') { S.sigDur = 1.8; S.tension = Math.max(0, S.tension - 0.25); S.mood += 0.03; say('', '(하루가 머리카락을 귀 뒤로 넘긴다)', 1700); }
+      if (S.sig === 'bite') { S.sigDur = 2.4; say('', '(하루가 입술을 살짝 깨문다…)', 2200); }
+      S.herT = 0; S.herDur = Math.max(S.herDur, S.sigDur + 0.6);   // 신호 중에는 시선 유지
+    }
+  }
+  // ── 이마 맞대기 단계 ──
+  if (S.stage !== 'forehead' && S.dist >= 0.64 && S.distT >= 0.66) {
+    S.stage = 'forehead'; S.fhits = 0; S.sig = ''; S.her = 'LOOK'; S.herT = 0; S.herDur = 1e9; S.tension = Math.min(S.tension, 0.2);
+    S.lineCD = 0; say('', '(이마가 살며시 닿는다… 숨이 섞인다)', 2600); sound.sigh(0.4); buzz(1);
   }
   S.mood -= 0.007 * dt;
   S.mood = clamp(S.mood); S.tension = clamp(S.tension, 0, 1.05);
   S.peak = Math.max(S.peak, S.tension);
   // 반응
   if (S.tension > 0.55 && (her === 'LOOK' || her === 'SHY')) { S.her = 'AWAY'; S.herT = 0; S.herDur = 1.6; S.side = Math.random() < 0.5 ? -1 : 1; S.lineCD = 0; react(L.tense, '하루', 3); }
-  else if (S.tension > 0.32 && S.t - S.lastTensionLine > 5 && S.holding) { S.lastTensionLine = S.t; S.lineCD = 0; react(L.tense, '하루', 3); }
-  if (her === 'LOOK' && S.dist > 0.55 && S.mood > 0.6 && !S.holding) react(L.close, S.lineCD > 0 ? '하루' : pick(['하루', '']), 7);
+  else if (S.tension > 0.32 && S.t - S.lastTensionLine > 5 && S.streak >= 3) { S.lastTensionLine = S.t; S.lineCD = 0; react(L.tense, '하루', 3); }
+  if (her === 'LOOK' && S.dist > 0.5 && S.mood > 0.6 && S.stage !== 'forehead' && !S.sig) react(L.close, S.lineCD > 0 ? '하루' : pick(['하루', '']), 7);
   // 두 번째 선택지
   if (!S.choice2 && S.dist >= 0.42) { S.choice2 = true; choice2(); }
   // 결말
   if (S.her === 'CLOSED' && S.dist >= 0.995) startKiss();
   else if (S.tension >= 1) endPush();
   else if (S.mood <= 0.04) endCold();
-  sound.mix(S.dist, S.tension, S.mood, S.breathPh);
+  sound.mix(vd(), S.tension, S.mood, S.breathPh);
 }
 
 // ───────────────── 키스 단계 ─────────────────
+function tapStep() {
+  if (S.phase !== 'play' || S.tapCD > 0) return;
+  S.tapCD = 0.12; S.waitT = 0;
+  const now = performance.now(), per = 60000 / sound.bpm, since = (now - S.beatAt) % per;
+  const off = Math.min(since, per - since), grade = off < 95 ? 2 : off < 190 ? 1 : 0;
+  const her = S.her;
+  S.taps++;
+  // 하루가 입술을 깨물며 망설일 때 다가가면 멈칫
+  if (S.sig === 'bite') { S.sigTapped = true; S.sig = ''; S.sigCD = 3; S.tension += 0.08; S.distT = Math.max(0, S.distT - 0.02); S.lineCD = 0; react(['앗…', '(하루가 멈칫한다)'], '하루', 2); return; }
+  // 이마 맞대기: 박자에 맞춰 세 번 → 눈을 감으면 마지막 톡
+  if (S.stage === 'forehead') {
+    if (her === 'CLOSED') {
+      if (grade) { S.distT = Math.min(1, S.distT + 0.2); S.stepFx = 1; buzz(1); if (grade === 2) S.perfect++; S.good++; }
+      else { S.tension += 0.06; buzz(0); }
+      return;
+    }
+    if (grade) {
+      S.fhits++; S.good++; if (grade === 2) S.perfect++; S.stepFx = 1; buzz(1); sound.breathe(false, 0.35, true, 0.3);
+      S.distT = Math.min(0.78, S.distT + 0.04);
+      if (S.fhits >= 3) { S.her = 'CLOSED'; S.herT = 0; S.herDur = 3.6; S.lineCD = 0; say('', '(하루가 살며시 눈을 감는다)', 2400); sound.chime('soft'); }
+    } else {
+      S.fhits = 0; S.tension += 0.08; S.distT = Math.max(0.62, S.distT - 0.04); S.lineCD = 0;
+      react(['(하루가 작게 웃으며 눈을 뜬다)', '…떨려요. (웃음)'], '하루', 2); buzz(0);
+    }
+    return;
+  }
+  if (her === 'AWAY') { S.tension += 0.22; S.shake = 0.3; S.lineCD = 0; react(L.tense, '하루', 2); return; }
+  if (!grade) { S.tension += 0.1; S.shake = 0.15; buzz(0); popReward('엇박…'); return; }   // 박자를 놓치면 움찔
+  let amt = (grade === 2 ? 0.085 : 0.06) * (1 - S.dist * 0.25);
+  if (her === 'SHY') { S.tension += 0.14; amt *= 0.4; }
+  if (S.sig === 'lips') { amt *= 1.8; S.mood += 0.04; if (!S.sigPaid) { S.sigPaid = true; pieces.add(1); popReward('+1 ♥'); } }
+  if (her === 'LOOK') { S.mood += 0.015; S.tension -= 0.02; }
+  if (S.distT > S.mood + 0.24) S.tension += 0.12;          // 마음보다 앞서 다가감
+  S.rush += 1; S.streak++; S.tappedBeat = true;
+  if (S.streak >= 4) { S.tension += 0.15 * (S.streak - 3); S.shake = 0.2; if (S.streak === 4) { S.lineCD = 0; react(['조, 조금만 천천히요…', '(하루가 숨을 멈칫한다)'], '하루', 2); } }   // 쉬지 않고 계속 다가감
+  S.good++; if (grade === 2) { S.perfect++; S.mood += 0.01; }
+  S.distT = Math.min(0.66, S.distT + amt); S.stepFx = 1;
+  buzz(grade === 2 ? 1 : 0);
+  const hb = $('hold'); hb.classList.remove('hit'); void hb.offsetWidth; hb.classList.add('hit');
+}
 function approachScore() {
   const care = Math.round((1 - clamp(S.peak)) * 100), moodP = Math.round(S.mood * 100), sec = Math.round(S.playT);
-  return moodP * 0.4 + care * 0.45 + clamp(1 - (sec - 40) / 80) * 15 - S.misses * 6;
+  const rhythm = S.taps ? S.good / S.taps : 0.5;
+  return moodP * 0.35 + care * 0.4 + rhythm * 15 + clamp(1 - (sec - 20) / 40) * 10 - S.misses * 6;
 }
 function startKiss() {
   if (S.ending || K.on) return;
@@ -941,18 +1005,22 @@ async function waitSmile(ms: number): Promise<boolean> {
   return (await quickChoice(['🙂 마주 보고 웃는다', '(쑥스러워 시선을 피한다)'], ms)) === 0;
 }
 async function intro() {
-  S.phase = 'intro';
+  S.phase = 'intro'; skipIntro = false;
+  let seen = false; try { seen = (localStorage.getItem('fk_seen') || '').split(',').includes(String(CH.id)); localStorage.setItem('fk_seen', [...new Set([...(localStorage.getItem('fk_seen') || '').split(',').filter(Boolean), String(CH.id)])].join(',')); } catch { /* 무시 */ }
+  const sk = $('skip') as HTMLButtonElement; sk.hidden = !seen;
   await sleep(600);
   for (const l of CH.intro) await line('', l, 2600);
   await line('하루', CH.hello);
+  sk.hidden = true;
   S.phase = 'choice';
   const c = await choices(CH.c1.map(o => o.label));
   const o = CH.c1[c]; S.mood += o.mood || 0;
   if ((o.mood || 0) < 0) sound.chime('cold');
-  await line(o.who, o.line);
+  if (!skipIntro) await line(o.who, o.line); else say(o.who, o.line, 1500);
+  skipIntro = false;
   $('hud').classList.add('on');
   S.phase = 'play'; S.her = 'LOOK'; S.herT = 0; S.herDur = 3;
-  say('', '그녀가 눈을 맞출 때, 천천히.', 2600);
+  say('', '두근, 하는 박자에 맞춰 화면을 톡. 그녀가 눈을 맞출 때만.', 2800);
 }
 async function choice2() {
   S.phase = 'choice'; S.holding = false; S.her = 'LOOK'; S.herT = 0;
@@ -1056,6 +1124,7 @@ function result() {
   $('result').classList.add('on');
 }
 function reset() {
+  Object.assign(S, { distT: 0, taps: 0, good: 0, perfect: 0, rush: 0, streak: 0, tappedBeat: false, tapCD: 0, stepFx: 0, sig: '', sigT: 0, sigDur: 0, sigCD: 4, sigTapped: false, sigPaid: false, stage: '', fhits: 0 });
   Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, rot: 0, moodShown: 0.42 });
   qCancel?.(); $('tiltcue').classList.remove('on'); run.cards = []; run.pieces = 0; run.tongueN = 0; run.tongueCD = 0; S.meong = 0; newCards.clear(); S.smileWin = false; (S as any).smiled = false; (S as any).unlockedNext = false;
   Object.assign(S, { camHold: false, touchHold: false, startleCD: 0 }); if (cam.error) cam.error = '';
@@ -1069,7 +1138,7 @@ function reset() {
 const isUI = (e: Event) => !!(e.target as HTMLElement).closest('button, .screen.on, #choices');
 window.addEventListener('pointerdown', e => {
   if (isUI(e)) return;
-  if (S.phase === 'play') { S.holding = true; S.touchHold = true; e.preventDefault(); }
+  if (S.phase === 'play') { tapStep(); e.preventDefault(); }
   if (K.on) {
     // 하루 얼굴·몸을 직접 터치하면 그 자리에 손이 닿는다
     const z = (K.ev && K.ev.type === 'tilt' && !K.ev.done) ? null : zoneAt(e.clientX, e.clientY);
@@ -1104,15 +1173,16 @@ window.addEventListener('pointermove', e => {
   }
 });
 const up = (e?: PointerEvent) => {
+  S.holding = false;
   if (!e || e.pointerId === hv.id) {
     // 같은 자리를 짧게 다시 톡 치면 손을 뗀다
     if (holdT && performance.now() - holdT < 220 && Math.hypot(hv.tx, hv.ty) < 6 && K.hand) setHand(K.hand as Hand, hv.side);
     hv.id = -1; holdT = 0; hv.tx *= 0.4; hv.ty *= 0.4;
   }
-  S.touchHold = false; S.holding = S.camHold && cam.face; if (!e || e.pointerId === dragId) { K.drag = false; dragId = -1; } };
+  S.touchHold = false; if (!e || e.pointerId === dragId) { K.drag = false; dragId = -1; } };
 window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('blur', () => { up(); K.deep = false; });
 window.addEventListener('keydown', e => {
-  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && S.phase === 'play') { S.holding = true; e.preventDefault(); }
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && S.phase === 'play') { tapStep(); e.preventDefault(); }
   if (K.on) {
     if (e.code === 'ArrowUp' || e.code === 'KeyW') { K.keyU = true; e.preventDefault(); }
     if (e.code === 'ArrowDown' || e.code === 'KeyS') { K.keyD = true; e.preventDefault(); }
@@ -1203,7 +1273,7 @@ function buildTitle() {
   });
   $('albumbtn').textContent = `추억 앨범 ${album.count()}/${CARDS.length} · ♥ ${pieces.total}`;
   $('tdesc').innerHTML = CH.intro.join('<br>');
-  $('rule1').innerHTML = cam.enabled ? '<b>다가가기</b><span>얼굴을 화면에 천천히 가까이 하세요. 확 들이대면 놀라요.</span>' : '<b>누르기</b><span>화면(또는 스페이스)을 누르고 있으면 다가갑니다.</span>';
+  $('rule1').innerHTML = '<b>두근</b><span>심장이 두근할 때 맞춰 화면을 톡 — 한 걸음씩 다가갑니다.</span>';
 }
 function buildAlbum() {
   const g = $('agrid'); g.innerHTML = '';
@@ -1217,6 +1287,8 @@ function buildAlbum() {
 }
 const startGame = () => { sound.start(); sound.setWeather(CH.weather); $('title').classList.remove('on'); reset(); intro(); };
 $('start').addEventListener('click', startGame);
+$('skip').addEventListener('pointerdown', e => e.stopPropagation());
+$('skip').addEventListener('click', e => { e.stopPropagation(); skipIntro = true; ($('skip') as HTMLButtonElement).hidden = true; say('', '', 1); });
 $('retry').addEventListener('click', () => { $('result').classList.remove('on'); startGame(); });
 $('rnext').addEventListener('click', () => { $('result').classList.remove('on'); setChapter(Math.min(CHAPTERS.length - 1, CH.id)); startGame(); });
 $('rhome').addEventListener('click', () => { $('result').classList.remove('on'); reset(); S.phase = 'title'; S.dist = 0; buildTitle(); $('title').classList.add('on'); });
@@ -1264,4 +1336,4 @@ app.ticker.add(() => {
     $('loading').textContent = '모델을 불러오지 못했습니다: ' + e;
   }
 })();
-(window as any).__dbg = { hv, get face() { return face; }, S, endKiss, endPush, endCold, startKiss, setHand, evStart, setChapter, buildTitle, album, get model() { return model; } };
+(window as any).__dbg = { tapStep, hv, get face() { return face; }, S, endKiss, endPush, endCold, startKiss, setHand, evStart, setChapter, buildTitle, album, get model() { return model; } };
