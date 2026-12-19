@@ -1,5 +1,7 @@
 // 사운드: 앰비언트(밤의 강변) + 로파이 음악 + 심장박동 + 숨소리 + 효과음. 전부 WebAudio 합성.
+import { BeatJudge } from './beat';
 export class Sound {
+  readonly beats = new BeatJudge();
   ctx!: AudioContext; master!: GainNode; music!: GainNode; amb!: GainNode; sfx!: GainNode; verb!: ConvolverNode; verbIn!: GainNode;
   heart!: GainNode; breath!: GainNode; breathFilt!: BiquadFilterNode;
   noise!: AudioBuffer; started = false; muted = false; rain?: GainNode; weather = 'none';
@@ -84,8 +86,9 @@ export class Sound {
       this.nextBar += barLen; this.bar++;
     }
     // 심장박동
-    while (this.nextBeat < now + 0.2) {
+    while (this.nextBeat < now + 0.30) {
       const t = this.nextBeat;
+      this.beats.schedule(t);
       this.thump(t, 1); this.thump(t + 0.24 * Math.min(1, 72 / this.bpm) + 0.04, 0.62);
       const d = (t - now) * 1000;
       setTimeout(() => this.onBeat?.(), Math.max(0, d));

@@ -35,6 +35,7 @@ export const cam = {
   lean: 0,             // 0..1 기준보다 얼마나 다가왔는지
   leanV: 0,            // 다가오는 속도 (m/s)
   starting: false,
+  stopping: false,
   errCode: '',
   trialing: false,
   lastStatus: '',
@@ -77,8 +78,9 @@ export const cam = {
     try { localStorage.setItem('lipcam', this.enabled ? '1' : '0'); } catch { /* 무시 */ }
   },
   async start() {
-    if (!this.enabled || this.active || this.starting) return;
+    if (!this.enabled || this.active || this.starting || this.stopping) return;
     this.starting = true;
+    this.lastSeen = 0; this.smile = 0; this.eyes = 0; this.tilt = 0;
     this.error = ''; this.errCode = ''; this.face = false; this.lo = 0.05; this.hi = 0.35; this.base = 0; this.dist = 0; this.lean = 0; this.leanV = 0;
     try {
       this.handles.push(await LipTracker.addListener('lip', d => this.onData(d)));
@@ -97,14 +99,16 @@ export const cam = {
     }
   },
   async stop() {
-    this.active = false; this.face = false;
+    if (this.stopping) return;
+    this.stopping = true; this.active = false; this.face = false; this.lastSeen = 0; this.smile = 0; this.tilt = 0;
     for (const h of this.handles) { try { await h.remove(); } catch { /* 무시 */ } }
     this.handles = [];
-    try { await LipTracker.stop(); } catch { /* 무시 */ }
+    try { await LipTracker.stop(); } catch { /* 무시 */ } finally { this.stopping = false; }
   },
   onData(d: LipData) {
-    if (!d.face) return;
+    if (!d.face) { this.face = false; this.lastSeen = 0; this.smile = 0; this.tilt = 0; return; }
     const now = performance.now();
+    const fresh = this.lastSeen > 0 && now - this.lastSeen < 400;
     const dt = this.lastSeen ? Math.min(0.2, (now - this.lastSeen) / 1000) : 0.033;
     this.lastSeen = now;
     // 입 벌림 + 입술 내밀기를 섞어 "입술 움직임" 한 값으로
@@ -120,7 +124,7 @@ export const cam = {
     const k = Math.min(1, dt * 10);
     this.eyes += (((d.blinkL ?? 0) + (d.blinkR ?? 0)) / 2 - this.eyes) * k;
     this.smile += (((d.smileL ?? 0) + (d.smileR ?? 0)) / 2 - this.smile) * k;
-    this.tilt += ((d.tilt ?? 0) - this.tilt) * k;
+    this.tilt += ((d.tilt ?? 0) - this.tilt) * (fresh ? 1 - Math.exp(-dt * 15) : 1);
     this.yaw += ((d.yaw ?? 0) - this.yaw) * k;
     this.tongue += ((d.tongue ?? 0) - this.tongue) * k;
     const nd = d.dist ?? 0;
@@ -137,6 +141,6 @@ export const cam = {
   },
   recalib() { this.base = this.dist; this.lean = 0; },
   tick() {
-    this.face = this.active && performance.now() - this.lastSeen < 400;
+    this.face = this.active && this.lastSeen > 0 && performance.now() - this.lastSeen < 400;
   },
 };
