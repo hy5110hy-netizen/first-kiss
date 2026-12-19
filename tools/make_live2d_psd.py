@@ -29,8 +29,18 @@ def sym_shift(X, Y):
     below = 1 - smooth((Y - 640) / 40)
     return -amount * across * below
 
+JAW = [(495,118,0),(515,99,-4),(530,84,-7),(545,69,-10),(560,52,-12),(572,34,-10),(585,12,-6),(598,4,0)]
+def jaw_shift(X, Y):
+    """rig.ts jawShift 와 같은 식: 오른쪽 턱선을 왼쪽 V라인에 맞춰 안쪽으로"""
+    ys = np.array([j[0] for j in JAW], float)
+    half = np.interp(Y, ys, [j[1] for j in JAW]); pull = np.interp(Y, ys, [j[2] for j in JAW])
+    t = (X - 546) / half
+    out = np.where(t <= 1, pull * t, pull * (1 - smooth((X - 546 - half) / 60)))
+    return np.where((X > 546) & (Y > ys[0]) & (Y < ys[-1]), out, 0)
+
 YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
 DX = sym_shift(XX, YY).astype(np.float32)
+DXF = (DX + jaw_shift(XX, YY)).astype(np.float32)   # 얼굴: 하관 대칭 + 턱선
 
 LM = json.load(open(f'{ROOT}/src/seorin/landmarks.json'))
 def eye_mask(side, pad=1.5):
@@ -40,7 +50,7 @@ def eye_mask(side, pad=1.5):
     cv2.fillPoly(m, [np.array(poly, np.float32).round().astype(np.int32)], 255)
     return cv2.GaussianBlur(m, (3, 3), 0)
 
-def part(name, head=True, fix=False, clip=None):
+def part(name, head=True, fix=False, clip=None, jaw=False):
     ax, ay, w, h, px, py, _, _ = R[name]
     canvas = Image.new('RGBA', (W, H))
     canvas.alpha_composite(atlas.crop((ax, ay, ax + w, ay + h)), (px, py))
@@ -51,7 +61,7 @@ def part(name, head=True, fix=False, clip=None):
         canvas = canvas.rotate(-BIND, center=NECK, resample=Image.BICUBIC)
     a = np.array(canvas)
     if fix:    # 출력(x,y) = 입력(x - dx, y)
-        a = cv2.remap(a, XX - DX, YY, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+        a = cv2.remap(a, XX - (DXF if jaw else DX), YY, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
     return Image.fromarray(a)
 
 def blush():
@@ -68,7 +78,7 @@ def blush():
 # 아래 → 위 순서 (게임 리그의 그리기 순서와 같음). (레이어 이름, 이미지, 보이기)
 L = []
 L += [('Body_Neck', part('Neck', head=False, fix=True), True), ('Body_Coat', part('CoatAndKnit', head=False), True)]
-L += [('Hair_Back', part('BackHair'), True), ('Face', part('Face', fix=True), True), ('Cheek_Blush', blush(), False)]
+L += [('Hair_Back', part('BackHair'), True), ('Face', part('Face', fix=True, jaw=True), True), ('Cheek_Blush', blush(), False)]
 for s in 'LR':
     L += [(f'Eye_{s}_White', part(f'White{s}', clip=s), True), (f'Eye_{s}_Iris', part(f'Iris{s}', clip=s), True),
           (f'Eye_{s}_Lid', part(f'Eye{s}'), True), (f'Eye_{s}_Closed', part(f'Closed{s}'), False),

@@ -54,6 +54,17 @@ export function symShift(rx: number, ry: number) {
   const below = 1 - smoothStep((ry - 640) / 40);
   return -amount * across * below;
 }
+// 오른쪽(화면 기준) 턱선이 왼쪽보다 8~13px 넓어 각져 보인다 → 왼쪽 V라인에 맞춰 안쪽으로.
+// 표: [y, 오른쪽 턱선까지 거리, 당길 양]  (symShift 적용 후 rest 좌표, 그림에서 직접 읽은 값)
+const JAW: [number, number, number][] = [[495,118,0],[515,99,-4],[530,84,-7],[545,69,-10],[560,52,-12],[572,34,-10],[585,12,-6],[598,4,0]];
+export function jawShift(rx: number, ry: number) {
+  if (rx <= CX || ry <= JAW[0][0] || ry >= JAW[JAW.length-1][0]) return 0;
+  let i = 1; while (ry > JAW[i][0]) i++;
+  const [y0, w0, d0] = JAW[i-1], [y1, w1, d1] = JAW[i], f = (ry - y0) / (y1 - y0);
+  const half = w0 + (w1 - w0) * f, pull = d0 + (d1 - d0) * f;
+  const t = (rx - CX) / half;
+  return t <= 1 ? pull * t : pull * (1 - smoothStep((rx - CX - half) / 60));
+}
 // rest 공간 이동량 → 파츠 로컬(기울어진 PSD) 이동량
 const toLocal = (dx: number, dy: number): [number, number] => [dx * cos + dy * sin, dy * cos - dx * sin];
 const nose = (rx: number, ry: number) => 22 * Math.exp(-(((rx - 548) / 42) ** 2 + ((ry - 420) / 52) ** 2));
@@ -326,7 +337,8 @@ export async function createSeorin(): Promise<Character> {
         const r=toRest(x,y);
         const cheek=Math.exp(-(((Math.abs(x-519)-82)/45)**2+((y-404)/53)**2));
         const [tx,ty]=turnShift(r.x,r.y,yaw,pitch,nose(r.x,r.y));
-        const dx=tx + symShift(r.x,r.y);
+        const sx=symShift(r.x,r.y);
+        const dx=tx + sx + jawShift(r.x+sx,r.y);
         const dy=ty + 5*opening*smoothStep((y-481)/78) - 4.8*smile*cheek;
         xy[i]+=dx*cos + dy*sin;
         xy[i+1]+=dy*cos - dx*sin;
