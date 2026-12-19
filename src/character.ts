@@ -5,7 +5,9 @@ import { createSeorin } from './seorin/rig';
 export type Pose = Readonly<Record<string, number>>;
 export interface Character {
   view: Container;
-  face: { x: number; y: number; h: number; lipOffsetX?: number };
+  // Same coordinates as view at rest, follows the head independently of the coat.
+  faceFrame?: Container;
+  face: { x: number; y: number; h: number };
   mouth: () => Point;
   apply: (pose: Pose, dt: number) => void;
 }

@@ -110,3 +110,71 @@ test('Mouth follows playback boundaries, ignores stale utterances, closes at can
   m.mark(b, 0, 600);
   assert.equal(m.sample(660), 0);
 });
+
+const { BLINK_TIME, CUE_ANGLE, blinkOpen, oppositeRoll, pairedTilt, Motion, poseRate } =
+  await vite.ssrLoadModule('/src/motion.ts');
+const { toRest, portraitFace, lip, neck, bindAngle } = await vite.ssrLoadModule('/src/seorin/geometry.ts');
+const { default: parts } = await vite.ssrLoadModule('/src/seorin/regions.json');
+
+test('Leveling the portrait preserves the eye spacing, mouth anchor and neck pivot', () => {
+  const points = [parts.IrisL, parts.IrisR].map(([, , , , x, y, w, h]) => toRest(x+w/2, y+h/2));
+  const [a, b] = points;
+  assert.ok(Math.abs(a.y-b.y) < .001);
+  assert.ok(Math.abs((b.x-a.x) - Math.hypot(152,39)) < .001);
+  assert.ok(Math.abs(portraitFace.x - (a.x+b.x)/2) < 1e-6);
+  assert.ok(Math.abs(portraitFace.y - a.y) < 1e-6);
+  const mouth = toRest(lip.x, lip.y);
+  assert.ok(Math.abs(mouth.x-portraitFace.x) < 15 && mouth.y > portraitFace.y);
+  assert.deepEqual(toRest(neck.x, neck.y), neck);
+});
+
+test('Right and left leans move the noses apart around the same contact point', () => {
+  // The painted nose and the player outline are measured relative to the lips.
+  for (const player of [-28, -17, -10, 10, 17, 28]) {
+    const roll = oppositeRoll(player);
+    assert.ok(pairedTilt(player, roll));
+    assert.ok(!pairedTilt(player, -roll));
+    const angle = bindAngle + roll*Math.PI/180;
+    const nose = (526-lip.x)*Math.cos(angle) - (421-lip.y)*Math.sin(angle);
+    const playerNose = 69*Math.sin(player*Math.PI/180);
+    assert.ok(nose*playerNose < 0);
+    assert.ok(Math.abs(roll) <= CUE_ANGLE);
+    assert.equal(oppositeRoll(-player), -roll);
+  }
+  for (const angle of [-3, 0, 3]) assert.equal(oppositeRoll(angle), 0);
+  assert.ok(!pairedTilt(0, 0));
+});
+
+test('Blink closes quickly, holds briefly, and both eyes ease open', () => {
+  for (const side of ['L','R']) {
+    const at = t => blinkOpen(BLINK_TIME-t, side);
+    assert.equal(at(0), 1);
+    assert.equal(at(.085), 0);
+    assert.equal(at(BLINK_TIME), 1);
+    assert.ok(at(.06) < at(BLINK_TIME-.06));
+    for (let i=1; i<=228; i++) {
+      const delta = at(i/1000)-at((i-1)/1000);
+      assert.ok(i < 86 ? delta <= 0 : delta >= 0);
+    }
+  }
+});
+
+test('Gaze leads the head and shoulders at 30, 60 and 120 Hz without overshoot', () => {
+  const keys = ['ParamEyeBallX','ParamAngleX','ParamBodyAngleX'];
+  const atRate = hz => {
+    const m = new Motion(Object.fromEntries(keys.map(k => [k,0])));
+    for (let i=0; i<hz/10; i++) {
+      for (const k of keys) m.move(k, 1, 1/hz, poseRate(k, false, false));
+    }
+    const [eye, head, shoulders] = keys.map(k => m.value[k]);
+    assert.ok(1 > eye && eye > head && head > shoulders && shoulders > 0);
+    for (let i=0; i<hz; i++) {
+      const roll = m.move('ParamAngleX', -1, 1/hz, poseRate('ParamAngleZ', false, true));
+      assert.ok(roll >= -1 && roll < 1);
+    }
+    assert.ok(m.value.ParamAngleX < -.999);
+    return [eye, head, shoulders];
+  };
+  const reference = atRate(30);
+  for (const hz of [60,120]) atRate(hz).forEach((v,i) => assert.ok(Math.abs(v-reference[i]) < 1e-6));
+});

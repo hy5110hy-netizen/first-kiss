@@ -1,5 +1,7 @@
 import * as PIXI from 'pixi.js';
 import type { Character, Pose } from '../character';
+import { smoothStep } from '../motion';
+import { bindAngle, neck, lip, portraitFace } from './geometry';
 import atlasURL from './atlas.webp';
 import regions from './regions.json';
 import landmarks from './landmarks.json';
@@ -7,11 +9,11 @@ import landmarks from './landmarks.json';
 type Part = keyof typeof regions;
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
 const radians = Math.PI / 180;
-const center = 499, eyeY = 349;
+const sin = Math.sin(bindAngle), cos = Math.cos(bindAngle);
 
 // Damped spring in seconds, stable across 30/60/120 Hz.
 class Spring {
-  x = 0;
+  constructor(public x = 0) {}
   private v = 0;
   move(target: number, dt: number, frequency: number, damping: number) {
     let left = Math.min(dt, 0.1);
@@ -91,33 +93,40 @@ function makeEye(parts: Parts, parent: PIXI.Container, side: 'L' | 'R') {
   tear.beginFill(0xb6d8fb, 0.65).drawEllipse(0,0,2.5,5).endFill();
   tear.beginFill(0xffffff, 0.95).drawCircle(-1,-2,1).endFill();
   const outline: number[] = [];
-  // Vertical displacement of the upper lid. The iris keeps its full diameter.
-  let drop = 0;
+  // Both lids close around the iris. A smile also raises the lower lid.
+  let drop = 0, rise = 0;
   const heightAt = (x: number, y: number) => {
     const upper = along(points, x, 1), lower = along(points, x, 2);
     const span = lower - upper;
-    const reach = y < upper ? clamp(1 - (upper-y)/27) : clamp((lower-y)/Math.max(0.1,span));
-    return y + drop * span * reach;
+    const weight = clamp((y - upper) / Math.max(0.1, span));
+    const reach = clamp(1 - Math.max(upper - y, y - lower, 0) / 28);
+    return y + ((1 - weight) * drop - weight * rise) * span * reach;
   };
   return (p: Pose, yaw: number, pitch: number) => {
     const open = clamp(p[`ParamEye${side}Open`]);
     const smile = clamp(p[`ParamEye${side}Smile`]);
-    drop = (1-open) ** 1.55;
-    const visible = clamp((open-0.18)/0.25);
-    eye.position.set(11*yaw, -5*pitch - k*yaw*1.1);
-    iris.position.set(x + p.ParamEyeBallX*11 - p.ParamEyeBallY*1.4,
-      y - p.ParamEyeBallY*5.8 - p.ParamEyeBallX*2.6);
-    window.alpha = lid.plane.alpha = visible;
+    const squint = smile * .115;
+    rise = (1-open) * .14 + squint * open;
+    drop = (1-open) * .86;
+    const visible = smoothStep((open - .055) / .115);
+    const dx = 11*yaw, dy = -5*pitch - k*yaw*1.1;
+    eye.position.set(dx*cos + dy*sin, dy*cos - dx*sin);
+    const lookX = p.ParamEyeBallX*10.4, lookY = -p.ParamEyeBallY*5.6;
+    iris.position.set(x + lookX*cos + lookY*sin, y + lookY*cos - lookX*sin);
+    // The closed-eye paint already covers the lashes. Fading both layers at
+    // once would expose bare skin for a frame when the eyes reopen.
+    window.visible = lid.plane.visible = visible > 0;
     closed.alpha = 1 - visible;
-    brow.y = by - (p[`ParamBrow${side}Y`] - 0.25)*6 - smile;
-    brow.rotation = k * (0.041*(p[`ParamBrow${side}Angle`] - .2) + .049*(p[`ParamBrow${side}Form`] - .3));
+    closed.y = y + (side === 'L' ? 5 : -1) - smile*1.8;
+    brow.y = by - (p[`ParamBrow${side}Y`] - 0.25)*8 - smile + k*yaw*1.6;
+    brow.rotation = k * (0.057*(p[`ParamBrow${side}Angle`] - .2) + .06*(p[`ParamBrow${side}Form`] - .3));
     if (visible > 0) {
       lid.deform((_u,_v,i,xy) => {
         xy[i+1] = heightAt(xy[i]+lid.plane.x, xy[i+1]+lid.plane.y) - lid.plane.y;
       });
       outline.length = 0;
       for (const [px, top] of points) outline.push(px, heightAt(px,top)-1.3);
-      for (let i=points.length-1; i>=0; --i) outline.push(points[i][0], points[i][2]+1.3);
+      for (let i=points.length-1; i>=0; --i) outline.push(points[i][0], heightAt(points[i][0],points[i][2])+1.3);
       clip.clear().beginFill(0xffffff).drawPolygon(outline).endFill();
     }
     tear.alpha = clamp(p.ParamTear);
@@ -129,32 +138,35 @@ function makeEye(parts: Parts, parent: PIXI.Container, side: 'L' | 'R') {
 function makeMouth(parts: Parts, parent: PIXI.Container) {
   const lips = parent.addChild(new PIXI.Container());
   const inside = parts.mesh(lips, 'MouthInside', 25, 5);
+  inside.plane.tint = 0xb67b86;
   const upper = parts.mesh(lips, 'UpperLip', 31, 25);
   const lower = parts.mesh(lips, 'LowerLip', 31, 25);
   const smile = parts.sprite(lips, 'Smile');
-  const location = new PIXI.Point(548,490);
-  let opening = 0;
+  const location = new PIXI.Point(lip.x,lip.y);
+  const jaw = new Spring(), trailingCorner = new Spring(.4);
   return {
     global: () => lips.toGlobal(location),
     update(p: Pose, yaw: number, pitch: number, dt: number) {
-      opening += (clamp(p.ParamMouthOpenY) - opening) * (1 - Math.exp(-dt * 29));
+      const opening = clamp(jaw.move(clamp(p.ParamMouthOpenY),dt,39,.89));
       const form = clamp(p.ParamMouthForm,-1,1);
       const tuck = clamp((-form-.22)*1.5)*(1-opening);
-      const lift = (form-.44)*3.1;
-      lips.position.set(yaw*12, -pitch*6.3);
-      smile.alpha = clamp((form-.78)*5)*clamp(1-opening*6);
-      upper.plane.alpha = lower.plane.alpha = 1-smile.alpha;
-      const gap = 23*opening;
-      const width = 1 - opening*.07 - tuck*.045;
+      const follow = trailingCorner.move(form,dt,21,.96);
+      const dx = yaw*12, dy = -pitch*6.3;
+      lips.position.set(dx*cos + dy*sin, dy*cos - dx*sin);
+      smile.alpha = smoothStep((form-.76)/.22) * (1-smoothStep(opening/.25));
+      const gap = 21*opening;
+      const width = 1 - opening*.075 - tuck*.06 + Math.max(0,form-.42)*.085;
       // Both lips share the original curved seam; the top teeth stay with the upper lip.
       function map(px:number, py:number, v:number, i:number, xy:PIXI.ITypedArray) {
         const seam = along(landmarks.lip,px,1);
         const f = clamp((px-547)/44,-1,1);
         const span = 1-f*f;
         const weight = clamp(1-Math.abs(py-seam)/48);
-        xy[i] += (px-547)*(width-1)*weight;
-        xy[i+1] += ((v-.16)*gap*span - lift*f*f)*weight
-          - tuck * (v ? 3.4 + clamp((py-seam)/13)*3.8 : .55) * span * weight;
+        const lift = (form + (follow-form)*(1-f)*.5 - .42)*5.7;
+        const shift = ((v-.12)*gap*span - lift*f*f
+          - tuck * (v ? 3.4 + clamp((py-seam)/13)*3.8 : .55) * span) * weight;
+        xy[i] += (px-547)*(width-1)*weight + shift*sin;
+        xy[i+1] += shift*cos;
       }
       for (const part of [upper,lower]) {
         part.deform((_u,_v,i,xy) => map(xy[i]+part.plane.x,xy[i+1]+part.plane.y,part===lower?1:0,i,xy));
@@ -167,7 +179,9 @@ function makeMouth(parts: Parts, parent: PIXI.Container) {
         xy[i+1] = seam - inside.plane.y + (v-.5)*3;
         map(px,seam,v,i,xy);
       });
-      location.set(548,490 + gap*.34 - tuck*1.5);
+      const offset = gap*.38 - tuck*1.5;
+      location.set(lip.x + offset*sin, lip.y + offset*cos);
+      return opening;
     },
   };
 }
@@ -180,10 +194,14 @@ export async function createSeorin(): Promise<Character> {
   const view = new PIXI.Container();
   const body = view.addChild(new PIXI.Container());
   body.pivot.set(531,700);
-  parts.sprite(body,'Neck');
-  parts.sprite(body,'CoatAndKnit');
+  const throat = parts.mesh(body,'Neck',13,13);
+  const coat = parts.mesh(body,'CoatAndKnit',27,22);
   const head = view.addChild(new PIXI.Container());
-  head.pivot.set(548,531);
+  head.pivot.set(neck.x,neck.y);
+  const faceFrame = head.addChild(new PIXI.Container());
+  faceFrame.pivot.set(neck.x,neck.y);
+  faceFrame.position.set(neck.x,neck.y);
+  faceFrame.rotation = -bindAngle;
   const back = parts.mesh(head,'BackHair',23,24);
   const face = parts.mesh(head,'Face',27,29);
   const blushTexture = document.createElement('canvas');
@@ -203,45 +221,67 @@ export async function createSeorin(): Promise<Character> {
   const hair=(['FringeL','FringeR','WispL','WispR'] as const).map(id=>parts.mesh(head,id,9,13));
   parts.sprite(head,'Moon');
   const pearl=parts.sprite(head,'Pearl',.43,.08);
-  const strand=new Spring(),pendant=new Spring();
-  let previous=0,time=0;
+  const strand=new Spring(), flyaway=new Spring(), pendant=new Spring(-bindAngle);
+  const nod=new Spring(), cheeks=new Spring(), chest=new Spring();
+  let previous=0, previousYaw=0, time=0;
   return {
-    view, face: { x:center, y:eyeY, h:400, lipOffsetX:49 },
+    view, faceFrame, face: portraitFace,
     mouth:mouth.global,
     apply(p,dt) {
       time+=dt;
       const yaw=clamp(p.ParamAngleX/30,-1,1);
       const pitch=clamp(p.ParamAngleY/20,-1,1);
-      const roll=(p.ParamAngleZ+2)*radians*.54;
-      const swayX=p.ParamBodyAngleX*.9, lift=(p.ParamBreath-.5)*5;
-      body.position.set(531+swayX,700-lift);
-      body.rotation=(p.ParamBodyAngleZ+1)*radians*.33;
-      body.scale.set(1+lift*.0007,1+lift*.0005);
-      head.position.set(548+swayX+yaw*5,531-lift-pitch*3.5);
-      head.rotation=roll;
+      const roll=clamp(p.ParamAngleZ,-22,22)*radians;
+      const swayX=p.ParamBodyAngleX*1.25;
+      const lift=chest.move((p.ParamBreath-.5)*8,dt,10,.85);
+      const headLift=nod.move(lift*.64,dt,8,.86);
+      body.position.set(531+swayX,700);
+      body.rotation=p.ParamBodyAngleZ*radians*.52;
+      // The shoulders rise with the inhale, the waist stays planted.
+      coat.deform((u,v,i,xy)=>{
+        const upper = smoothStep((.65-v)/.45);
+        const collar = smoothStep((xy[i]-370)/65)*smoothStep((488-xy[i])/50)*smoothStep((218-xy[i+1])/100);
+        xy[i] += upper*((u-.5)*lift*1.35 + roll*6);
+        xy[i+1] -= upper*lift*(.8+.6*Math.abs(u-.5)) + collar*Math.max(0,roll)*108;
+      });
+      throat.deform((_u,v,i,xy)=>{
+        xy[i] += roll*6 + yaw*4*(1-v);
+        xy[i+1] -= lift*.83;
+      });
+      head.position.set(neck.x+swayX+yaw*5,neck.y-headLift-pitch*4);
+      head.rotation=bindAngle+roll;
       head.scale.x=1-.014*yaw*yaw;
-      const speed=(roll-previous)/Math.max(dt,.008);
-      previous=roll;
-      const sway=strand.move(Math.sin(time*1.5)*1.2+yaw*3-speed*11,dt,8,.62);
-      // The bind pose already has the original head tilt. Gravity acts only on the added roll.
-      pearl.rotation=pendant.move(-roll-view.rotation-speed*.29,dt,10,.44);
+      const speed=clamp((roll-previous + .16*(yaw-previousYaw))/Math.max(dt,.008),-3,3);
+      previous=roll; previousYaw=yaw;
+      const air=Math.sin(time*1.57)*.75+Math.sin(time*2.53+.55)*.32;
+      const sway=strand.move(air+yaw*2.6+roll*7-speed*3.3,dt,9,.68);
+      const tips=flyaway.move(air*.75+sway*.8-speed*2.1,dt,13,.57);
+      // Keep the chain hanging down in screen space, even in the rest pose.
+      pearl.rotation=pendant.move(-head.rotation-view.rotation-speed*.095,dt,12,.52);
       back.deform((u,v,i,xy)=>{
         const tip = v*v * (2*u-1)**2;
         xy[i]+=tip*sway*2.6;
         xy[i+1]+=tip*sway*.7;
+        // Keep the shorter side of the bob over the nape on a deep lean.
+        xy[i+1]+=smoothStep((v-.65)/.31)*smoothStep((.52-u)/.25)*Math.max(0,roll)*62;
       });
+      const opening=mouth.update(p,yaw,pitch,dt);
+      const smile=cheeks.move(clamp(p.ParamMouthForm-.4),dt,13,.86);
       face.deform((u,v,i,xy)=>{
         const x=xy[i]+face.plane.x,y=xy[i+1]+face.plane.y;
         const envelope=clamp((x-345)/74)*clamp((685-x)/90)*clamp((y-147)/164)*clamp((573-y)/76);
         const nose=Math.exp(-(((x-525)/57)**2+((y-421)/55)**2));
-        xy[i]+=yaw*envelope*(11.8+5.5*nose);
-        xy[i+1]+=-pitch*envelope*5.6 + 3.6*p.ParamMouthOpenY*clamp((y-481)/70);
+        const cheek=Math.exp(-(((Math.abs(x-519)-82)/45)**2+((y-404)/53)**2));
+        const dx=yaw*envelope*(11.8+5.5*nose);
+        const dy=-pitch*envelope*5.6 + 5*opening*smoothStep((y-481)/78) - 4.8*smile*cheek;
+        xy[i]+=dx*cos + dy*sin;
+        xy[i+1]+=dy*cos - dx*sin;
       });
-      for(const b of blush)b.alpha=clamp(p.ParamTere)*.09;
-      left(p,yaw,pitch); right(p,yaw,pitch); mouth.update(p,yaw,pitch,dt);
+      for(const b of blush)b.alpha=clamp(p.ParamTere)*.09 + smile*.06;
+      left(p,yaw,pitch); right(p,yaw,pitch);
       hair.forEach(({deform},n)=>deform((u,v,i,xy)=>{
         const bend = Math.sin(Math.PI*u)*v*v;
-        xy[i]+=bend*(sway*(n<2?.62:1.45)+yaw*(n<2?1:3));
+        xy[i]+=bend*((n<2?sway*.65:tips*(n===2?1.55:1.14))+yaw*(n<2?1:3));
         xy[i+1]+=bend*sway*.29;
       }));
     },

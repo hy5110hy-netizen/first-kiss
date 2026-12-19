@@ -1,5 +1,6 @@
 import * as PIXI from 'pixi.js';
 import { loadCharacter, type Character } from './character';
+import { BLINK_TIME, CUE_ANGLE, Motion, blinkOpen, oppositeRoll, pairedTilt, poseRate, smoothStep } from './motion';
 import { Sound } from './audio';
 import { cam } from './lipcam';
 import { SmileJudge } from './smile';
@@ -139,7 +140,7 @@ const S = {
   sig: '' as '' | 'lips' | 'hair' | 'bite', sigT: 0, sigDur: 0, sigCD: 4, sigTapped: false, sigPaid: false, stage: '' as '' | 'forehead', fhits: 0,
   her: 'LOOK' as Her, herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, t: 0, playT: 0,
   choice2: false, lineCD: 0, misses: 0, ending: '' as '' | 'kiss' | 'push' | 'cold',
-  shake: 0, leave: 0, rot: 0, blinkT: 2, blink: 0, breathPh: 0, glanceT: 0,
+  shake: 0, leave: 0, blinkT: 2, blink: 0, breathPh: 0, glanceT: 1.2, focusX: 0, focusY: 0,
   moodShown: 0.42, lastTensionLine: 0, kb: 0, approach: 0, camHold: false, touchHold: false, startleCD: 0, smileWin: false, awaitingSmile: false, meong: 0,
 };
 (window as any).__S = S;
@@ -164,6 +165,9 @@ const HV: Record<string, { pos: number[]; rot: number; flip: number; from: numbe
 };
 const hv = { loc: '' as string, t: 0, out: false, reject: false, side: 0, ox: 0, oy: 0, tx: 0, ty: 0, id: -1, x0: 0, y0: 0 };
 function showHand(loc: string, reject = false, side = 0) { hv.loc = loc; hv.t = 0; hv.out = false; hv.reject = reject; hv.side = side || Math.sign(HV[loc].pos[0]) || 1; hv.ox = hv.oy = hv.tx = hv.ty = 0; }
+function touchFrame(loc: string) {
+  return (loc === 'hair' || loc === 'cheek') && character?.faceFrame ? character.faceFrame : model!;
+}
 // 화면 터치 위치 → 손이 닿을 부위 (서린 얼굴 기준 좌표)
 function zoneAt(x: number, y: number): { h: Hand; side: number } | null {
   if (!model) return null;
@@ -173,11 +177,15 @@ function zoneAt(x: number, y: number): { h: Hand; side: number } | null {
     const size = face.h * model.scale.y;
     if (Math.hypot((x - mouth.x) / (0.16 * size), (y - mouth.y) / (0.11 * size)) < 1) return null;
   }
-  const lp = model.toLocal(new PIXI.Point(x, y));
+  const point = new PIXI.Point(x, y);
+  const head = touchFrame('cheek').toLocal(point);
+  const hx = (head.x - face.x) / face.h, hy = (head.y - face.y) / face.h;
+  const headSide = hx < 0 ? -1 : 1;
+  if (hy < -0.04 && hy > -0.75 && Math.abs(hx) < 0.62) return { h: 'hair', side: headSide };
+  if (Math.abs(hx) >= 0.13 && Math.abs(hx) < 0.45 && hy >= 0.06 && hy < 0.33) return { h: 'cheek', side: headSide };
+  const lp = model.toLocal(point);
   const u = (lp.x - face.x) / face.h, v = (lp.y - face.y) / face.h, side = u < 0 ? -1 : 1, au = Math.abs(u);
   if (v > 0.56 && v < 1.5 && au < 0.95) return { h: 'waist', side };
-  if (v < -0.04 && v > -0.75 && au < 0.62) return { h: 'hair', side };
-  if (au >= 0.13 && au < 0.45 && v >= 0.06 && v < 0.33) return { h: 'cheek', side };
   if (au >= 0.1 && au < 0.55 && v >= 0.33 && v <= 0.56) return { h: 'neck', side };
   return null;
 }
@@ -186,8 +194,8 @@ function ring(x: number, y: number, r: number, tint = 0xffd0dc) {
   const g = new PIXI.Sprite(ringTex); g.anchor.set(0.5); g.position.set(x, y); g.width = g.height = r; g.tint = tint; g.blendMode = PIXI.BLEND_MODES.ADD; g.alpha = 0.9;
   (g as any).life = 0; (g as any).r0 = r; handLayer.addChild(g); rings.push(g);
 }
-const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0, faceVis: 0, angled: 0, angleCD: 0, bumpT: 0, ev: null as null | Ev, evT: 6, tiltVis: 0, myTilt: 0, combo: 0, evQ: [] as string[], away: 0, peck: 0, heartK: 0 });
-interface Ev { type: 'peek' | 'tilt' | 'tease' | 'surprise'; t: number; dur: number; dir: number; acc: number; done: boolean; d0: number; dx: number; key?: string; h?: number; w?: number }
+const K0 = () => ({ touchFx: 0, flutter: 0, flutterT: 2, on: false, t: 0, lip: 0, prevLip: 0, lipV: 0, lipTarget: 0, drag: false, dragY0: 0, lip0: 0, herPh: 0, tempo: 0.5, her: 0, sync: 0, syncAvg: 0.6, amp: 0, bond: 0, comfort: 0.85, minComfort: 0.85, inten: 0, maxInten: 0, deep: false, hand: '' as Hand, breathT: 7, breathing: 0, breathBad: false, pull: 0, lastPeak: false, lastTrough: false, sumSync: 0, n: 0, used: new Set<string>(), keyU: false, keyD: false, pulse: 0, guideT: 0, myBreath: 0, glow: 0, faceVis: 0, angled: 0, angleCD: 0, bumpT: 0, ev: null as null | Ev, evT: 6, tiltVis: 0, myTilt: 0, manualTilt: 0, combo: 0, evQ: [] as string[], away: 0, peck: 0, heartK: 0 });
+interface Ev { type: 'peek' | 'tilt' | 'tease' | 'surprise'; t: number; dur: number; dir: number; acc: number; done: boolean; d0: number; dx: number; key?: string; h?: number; w?: number; tracking?: boolean }
 let K = K0();
 const run = { cards: [] as string[], pieces: 0, tongueN: 0, tongueCD: 0, tongueAcc: 0 };
 // 하트 조각: 판마다 쌓이는 보상 (기기에 누적 저장)
@@ -203,10 +211,15 @@ const herHist: [number, number][] = [];
 (window as any).__K = () => K;
 
 // 부드럽게 보간되는 파라미터
-const P: Record<string, number> = {}, T: Record<string, number> = {};
-const PARAMS = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeOpen', 'ParamEyeSmile', 'ParamTere', 'ParamMouthForm', 'ParamBrowY', 'ParamBrowAngle', 'ParamBrowForm', 'ParamBodyAngleX', 'ParamBodyAngleZ', 'ParamTear', 'ParamBodyAngleY'];
-PARAMS.forEach(k => { P[k] = 0; T[k] = 0; });
-P.ParamEyeOpen = T.ParamEyeOpen = 1;
+const restPose = {
+  ParamAngleX: 0, ParamAngleY: 0, ParamAngleZ: 0, ParamEyeBallX: 0, ParamEyeBallY: 0,
+  ParamEyeOpen: 1, ParamEyeSmile: 0, ParamTere: 0, ParamMouthForm: .42,
+  ParamBrowY: .25, ParamBrowAngle: .2, ParamBrowForm: .3,
+  ParamBodyAngleX: 0, ParamBodyAngleZ: 0, ParamTear: 0, speech: 0, lean: 0,
+};
+const motion = new Motion(restPose);
+const PARAMS = Object.keys(restPose);
+const P = motion.value, T: Record<string, number> = { ...restPose };
 
 // ───────────────── 레이아웃 & 카메라 ─────────────────
 function camera(dt: number) {
@@ -237,16 +250,16 @@ function camera(dt: number) {
   s *= 1 - S.tension * 0.05 * (1 - e * 0.5);              // 긴장하면 살짝 물러남
   if (S.ending === 'kiss') s *= 1.06;
   const kb = S.kb;
-  s *= 1 - K.away * 0.13 - K.bumpT * 0.07 + (K.angled ? 0.025 : 0);
+  s *= 1 - K.away * 0.13 - K.bumpT * 0.07 + P.lean * .025;
   s *= 1 + kb * (0.3 - K.pull * 0.08 + K.pulse * 0.012 + K.inten * 0.07 + (K.hand === 'waist' ? -0.12 : 0));
   const fy = lerp(H * (title && !wideTitle ? 0.35 : 0.34), H * 0.47, e) + kb * (H * 0.06 + K.lip * H * 0.012 - K.her * H * 0.006);
-  let fx = W * (wideTitle ? 0.71 : 0.5) + Math.sin(t * 0.4) * (4 + e * 6) - S.side * S.tension * 18;
+  let fx = W * (wideTitle ? 0.71 : 0.5) + Math.sin(t * 0.4) * (4 + e * 6) * (1 - kb*.8) - S.side * S.tension * 18;
   const sh = S.shake > 0 ? (Math.random() - 0.5) * S.shake * 26 : 0;
   fx += S.leave * W * 0.5;
-  const rotT = (K.on ? K.tiltVis * 0.17 : 0) + (S.ending === 'push' ? S.side * 0.1 : S.her === 'AWAY' ? S.side * 0.07 : S.her === 'SHY' ? S.side * 0.035 : S.her === 'CLOSED' ? -0.05 : 0);
-  S.rot += (rotT - S.rot) * (1 - Math.exp(-dt * 4));
-  model.pivot.set(face.x + (character?.face.lipOffsetX ?? 0) * kb, face.y + face.h * 0.24 * kb);
-  model.scale.set(s); model.rotation = S.rot;
+  // Follow the actual contact point during a lean. Both outlines rotate about it.
+  const mouthX = kb > 0 && character ? model.toLocal(character.mouth()).x : face.x;
+  model.pivot.set(lerp(face.x, mouthX, kb), face.y + face.h * 0.24 * kb);
+  model.scale.set(s);
   model.position.set(fx + sh, fy + Math.sin(t * 0.55) * (3 + e * 4) + sh * 0.4);
   model.alpha = 1 - S.leave * 1.3;
   backGlow.position.set(fx, fy - face.h * s * 0.2); backGlow.width = backGlow.height = face.h * s * 4.2; backGlow.alpha = 0.22 + S.mood * 0.22;
@@ -269,10 +282,10 @@ function camera(dt: number) {
     if (back && handSpr.parent !== handBackLayer) handBackLayer.addChild(handSpr);
     if (!back && handSpr.parent !== handLayer) handLayer.addChild(handSpr);
     const mir = hv.side === (Math.sign(c.pos[0]) || 1) ? 1 : -1;   // 반대쪽을 터치하면 좌우 대칭으로
-    { const pt = model.toGlobal(new PIXI.Point(face.x + c.pos[0] * mir * face.h, face.y + c.pos[1] * face.h)); bx = pt.x; by = pt.y; }
+    { const pt = touchFrame(hv.loc).toGlobal(new PIXI.Point(face.x + c.pos[0] * mir * face.h, face.y + c.pos[1] * face.h)); bx = pt.x; by = pt.y; }
     hv.ox += (hv.tx - hv.ox) * (1 - Math.exp(-dt * 10)); hv.oy += (hv.ty - hv.oy) * (1 - Math.exp(-dt * 10));
     bx += hv.ox; by += hv.oy;
-    let ox = 0, oy = 0, rot = c.rot * mir + S.rot + hv.ox / fh * 0.6 * mir, sc = 1;
+    let ox = 0, oy = 0, rot = c.rot * mir + hv.ox / fh * 0.6 * mir, sc = 1;
     if (!hv.reject && !hv.out) {
       if (hv.loc === 'cheek') { ox = Math.sin(t * 1.5) * fh * 0.025; oy = Math.cos(t * 1.5) * fh * 0.018; rot += Math.sin(t * 1.5) * 0.05; }
       if (hv.loc === 'hair' && hv.id < 0) { const ph = (t * 0.55) % 1; ox = ph * fh * 0.16 * mir; oy = ph * fh * 0.2; rot += ph * 0.15 * mir; }
@@ -296,7 +309,7 @@ function camera(dt: number) {
   }
   if (K.on && K.hand) {
     const hp = HANDS[K.hand].pos;
-    { const pt = model.toGlobal(new PIXI.Point(face.x + hp[0] * face.h, face.y + hp[1] * face.h)); handGlow.position.set(pt.x, pt.y); }
+    { const pt = touchFrame(K.hand).toGlobal(new PIXI.Point(face.x + hp[0] * face.h, face.y + hp[1] * face.h)); handGlow.position.set(pt.x, pt.y); }
     handGlow.width = handGlow.height = face.h * s * 0.7 * (1 + Math.sin(t * 2) * 0.04);
     handGlow.alpha = lerp(handGlow.alpha, K.touchFx * 0.12, 0.1);
   } else handGlow.alpha = lerp(handGlow.alpha, 0, 0.1);
@@ -314,31 +327,37 @@ function faceTargets(dt: number) {
     case 'LOOK': {
       S.glanceT -= dt;
       const glance = d > 0.55 && m > 0.6 && S.glanceT < 0.6 && S.glanceT > 0; // 입술을 힐끗
-      if (S.glanceT < 0) S.glanceT = 2.5 + Math.random() * 2.5;
-      set('ParamAngleX', side * 2 + Math.sin(t * 0.6) * 2); set('ParamAngleY', 1 + Math.sin(t * 0.45) * 1.5); set('ParamAngleZ', side * -2);
-      set('ParamEyeBallX', Math.sin(t * 0.9) * 0.04); set('ParamEyeBallY', glance ? -0.55 : 0.02);
+      if (S.glanceT < 0) {
+        S.glanceT = 1.9 + Math.random() * 2.6;
+        S.focusX = (Math.random() - .5) * .25;
+        S.focusY = (Math.random() - .5) * .17;
+      }
+      set('ParamAngleX', S.focusX * 7);
+      set('ParamAngleY', glance ? -3 : Math.sin(t * .65) * .85);
+      set('ParamAngleZ', 0);
+      set('ParamEyeBallX', S.focusX); set('ParamEyeBallY', glance ? -0.55 : S.focusY);
       set('ParamEyeOpen', 1 - d * 0.12); set('ParamEyeSmile', m * 0.35);
       set('ParamMouthForm', 0.15 + m * 0.65); set('ParamBrowY', 0.25); set('ParamBrowAngle', 0.2); set('ParamBrowForm', 0.3);
-      set('ParamBodyAngleX', 0); set('ParamBodyAngleZ', side * -1);
+      set('ParamBodyAngleX', 0); set('ParamBodyAngleZ', 0);
       break;
     }
     case 'SHY':
-      set('ParamAngleX', side * 20); set('ParamAngleY', -14); set('ParamAngleZ', side * -9);
+      set('ParamAngleX', side * 18); set('ParamAngleY', -12); set('ParamAngleZ', side * -5.5);
       set('ParamEyeBallX', side * 0.7); set('ParamEyeBallY', -0.8); set('ParamEyeOpen', 0.72); set('ParamEyeSmile', 0.35 + m * 0.3);
-      set('ParamMouthForm', 0.35 + m * 0.4); set('ParamBrowY', 0.3); set('ParamBrowAngle', 0.4); set('ParamBrowForm', 0.4);
+      set('ParamMouthForm', 0.48 + m * 0.49); set('ParamBrowY', 0.42); set('ParamBrowAngle', 0.4); set('ParamBrowForm', 0.4);
       set('ParamBodyAngleX', side * 3); set('ParamBodyAngleZ', side * -2);
       break;
     case 'AWAY':
-      set('ParamAngleX', side * 30); set('ParamAngleY', -6); set('ParamAngleZ', side * 15);
+      set('ParamAngleX', side * 30); set('ParamAngleY', -6); set('ParamAngleZ', side * 8);
       set('ParamEyeBallX', side * 1); set('ParamEyeBallY', -0.15); set('ParamEyeOpen', 0.85); set('ParamEyeSmile', 0);
       set('ParamMouthForm', -0.7); set('ParamBrowY', -0.2); set('ParamBrowAngle', -0.6); set('ParamBrowForm', -0.9);
       set('ParamBodyAngleX', side * 8); set('ParamBodyAngleZ', side * 3);
       break;
     case 'CLOSED':
-      set('ParamAngleX', -2); set('ParamAngleY', 6); set('ParamAngleZ', -9);
+      set('ParamAngleX', 0); set('ParamAngleY', 5); set('ParamAngleZ', 0);
       set('ParamEyeBallX', 0); set('ParamEyeBallY', 0); set('ParamEyeOpen', 0); set('ParamEyeSmile', 0.2);
       set('ParamMouthForm', 0.05); set('ParamBrowY', 0.3); set('ParamBrowAngle', 0.5); set('ParamBrowForm', 0.5);
-      set('ParamBodyAngleX', 0); set('ParamBodyAngleZ', -2);
+      set('ParamBodyAngleX', 0); set('ParamBodyAngleZ', 0);
       break;
   }
   // 긴장은 모든 상태에 스며든다
@@ -349,15 +368,16 @@ function faceTargets(dt: number) {
     const r = her * 0.5 + 0.5, I = K.inten, tf = K.touchFx;
     const handSide = K.hand === 'cheek' || K.hand === 'neck' ? -1 : K.hand === 'hair' ? 1 : 0;
     T.ParamEyeOpen = K.breathing > 0 ? 0.22 : K.flutter > 0 ? 0.28 : 0; T.ParamEyeSmile = 0.25 + tf * 0.3;
-    T.ParamAngleZ = -11 - I * 6 + her * (2 + I * 2) + handSide * 4 * tf + (K.hand === 'cheek' ? -3 : 0);
+    T.ParamAngleZ = K.tiltVis;
     T.ParamAngleY = 3 + her * (3.5 + I * 2) - pl * 7 + (K.breathing > 0 ? -4 : 0) + tf * 3;
-    T.ParamAngleX = Math.sin(t * (0.27 + I * 0.4)) * (4 + I * 5) + handSide * -3;
+    T.ParamAngleX = K.tiltVis * .32 + Math.sin(t * .68) * I * 2 - handSide * tf * 2;
     T.ParamTere = 1; T.ParamBrowY = 0.35 + I * 0.4 + tf * 0.3; T.ParamBrowAngle = 0.6 + I * 0.2; T.ParamBrowForm = 0.5 + I * 0.3 - pl * 1.4;
     T.ParamMouthForm = 0.2 - r * (0.35 + I * 0.2) - pl * 0.5 + tf * 0.2;
-    T.ParamBodyAngleX = (K.hand === 'waist' ? 5 : 0) + Math.sin(t * 0.6) * I * 2; T.ParamBodyAngleZ = K.hand === 'waist' ? -4 : 0;
+    T.ParamBodyAngleX = (K.hand === 'waist' ? 5 : 0) + Math.sin(t * 0.6) * I * 2;
+    T.ParamBodyAngleZ = K.tiltVis * .13 + (K.hand === 'waist' ? -2 : 0);
     // 내 입술에 반응: 같이 눌리고, 내밀면 같이 오므리고, 잘 맞으면 미소
     const me = K.lip * 0.5 + 0.5, pk = cam.face ? cam.pucker : 0;
-    T.ParamAngleY += (me - 0.5) * 4; T.ParamAngleZ -= (me - 0.5) * 2;
+    T.ParamAngleY += (me - 0.5) * 4;
     T.ParamMouthForm += -pk * 0.6 + K.glow * 0.25;
     T.ParamEyeSmile += K.glow * 0.3; T.ParamBrowY += K.glow * 0.15;
     const ev = K.ev;
@@ -376,22 +396,24 @@ function faceTargets(dt: number) {
     if (S.sig === 'lips') { T.ParamEyeBallY = -0.75; T.ParamEyeBallX = 0; T.ParamEyeOpen = 0.75; T.ParamTere = 1; }
     if (S.sig === 'hair') { T.ParamAngleZ += 10; T.ParamEyeSmile = 0.6; T.ParamMouthForm = 0.8; }
     if (S.sig === 'bite') { T.ParamMouthForm = -0.8; T.ParamEyeBallY = -0.4; T.ParamEyeOpen = 0.8; T.ParamTere = 1; T.ParamBrowY += 0.2; }
+    if (S.stage === 'forehead' && cam.face) T.ParamAngleZ = oppositeRoll(cam.tilt) * smoothStep((d-.81)/.18);
     if (S.stage === 'forehead' && S.her !== 'CLOSED') { T.ParamEyeOpen = 0.52 - S.fhits * 0.09; T.ParamEyeBallY = -0.5; T.ParamAngleY -= 6; T.ParamTere = 1; }
   }
   if (S.meong > 0 && !K.on) { T.ParamEyeSmile = 0.9; T.ParamEyeOpen = 0.5; T.ParamMouthForm = run.tongueN > 4 ? -0.6 : 1; T.ParamAngleZ = 8; }
   if (S.smileWin) { T.ParamEyeOpen = 0.65; T.ParamEyeSmile = 0.85; T.ParamMouthForm = 1; T.ParamTere = 1; T.ParamEyeBallY = -0.1; T.ParamAngleZ = -6; }
   if (S.ending === 'push') { T.ParamAngleX = side * 30; T.ParamBodyAngleX = side * 10; T.ParamBrowForm = -1; T.ParamMouthForm = -1; T.ParamTear = 0.6; T.ParamEyeOpen = 1; }
   if (S.ending === 'kiss' && S.her === 'LOOK') { T.ParamMouthForm = 1; T.ParamEyeSmile = 0.8; T.ParamEyeOpen = 0.5; T.ParamTere = 1; }
-  // 보간 (머리는 느리게, 눈은 빠르게)
-  for (const k of PARAMS) {
-    const rate = k.startsWith('ParamEyeBall') ? 9 : k.startsWith('ParamAngle') || k.startsWith('ParamBody') ? (S.her === 'AWAY' || S.ending === 'push' ? 6 : 3.2) : k === 'ParamEyeOpen' ? 5 : 4;
-    P[k] += (T[k] - P[k]) * (1 - Math.exp(-dt * rate));
-  }
+  // 시선이 앞서고 눈썹, 입꼬리, 고개와 어깨가 시간차를 두고 따라온다.
+  T.speech = voice.mouthOpen();
+  T.lean = K.on ? K.angled : 0;
+  const turning = S.her === 'AWAY' || S.ending === 'push';
+  for (const k of PARAMS) motion.move(k, T[k], dt, poseRate(k, turning, K.on));
   // 눈 깜빡임
-  S.blinkT -= dt;
-  if (S.blinkT < 0 && S.her !== 'CLOSED') { S.blink = 0.16; S.blinkT = 2 + Math.random() * 3.5 - S.tension * 1.4; }
+  if (S.her === 'CLOSED') S.blinkT = Math.max(1.2, S.blinkT);
+  else S.blinkT -= dt;
+  if (S.blinkT < 0) { S.blink = BLINK_TIME; S.blinkT = 2 + Math.random() * 3.5 - S.tension * 1.4; }
   S.blink = Math.max(0, S.blink - dt);
-  S.breathPh += dt * (1.6 + S.tension * 3.2 + d * 1.6);
+  S.breathPh += dt * (1.54 + .14*Math.sin(t*.63) + S.tension * 1.75 + d * .95);
 }
 function drawLips(g: PIXI.Graphics, w: number, open: number, pucker: number, color: number, a: number) {
   g.clear();
@@ -441,23 +463,19 @@ function updateMyLips(dt: number) {
   const col = K.glow > 0.5 ? 0xff7fa8 : K.glow > 0.2 ? 0xf5a9c4 : 0xe6dcff;
   drawLips(myLips, w, open, pk, col, 0.3 + K.glow * 0.14);
   // 내 얼굴 윤곽: 평소엔 아주 옅게, 기울이기 이벤트 때 또렷하게
-  const tiltOn = !!(K.ev && K.ev.type === 'tilt' && !K.ev.done);
+  const tiltOn = K.ev?.type === 'tilt' && !K.ev.done && K.ev.key !== 'hold';
   K.faceVis += ((tiltOn ? 1 : 0.35) - K.faceVis) * (1 - Math.exp(-dt * 5));
   const wrong = tiltOn && (K.ev!.w || 0) > 0.05, okNow = tiltOn && (K.ev!.h || 0) > 0.02;
   myFace.clear(); faceOutline(myFace, w, wrong ? 0x8fb4ff : okNow ? 0xff8fb0 : 0xffffff, (tiltOn ? 0.34 : 0.14) * K.faceVis + (okNow ? 0.15 : 0));
   drawLips(myLipsGlow, w * 1.05, open, pk, 0xff5c93, K.glow * 0.32);
   if (character) lipLayer.position.copyFrom(character.mouth());
   // 내 입술은 내 고개 기울기를 따라 돈다 (오른쪽으로 기울이면 시계 방향)
-  const myT = cam.face ? clamp(cam.tilt, -28, 28) * Math.PI / 180 * 0.9 : (K.myTilt *= Math.exp(-dt * 1.5)) * 0.35;
-  lipLayer.rotation = model.rotation * 0.5 + myT;
-  // 목표 각도 고스트 (점선): 여기에 맞추면 성공
+  lipLayer.rotation = K.myTilt * Math.PI / 180;
   ghostLayer.position.copyFrom(lipLayer.position);
-  const tgtOn = !!(K.ev && K.ev.type === 'tilt' && !K.ev.done);
-  ghostLayer.alpha += ((tgtOn ? 1 : 0) - ghostLayer.alpha) * (1 - Math.exp(-dt * 6));
+  ghostLayer.alpha += ((tiltOn ? 1 : 0) - ghostLayer.alpha) * (1 - Math.exp(-dt * 9));
   if (ghostLayer.alpha > 0.01) {
-    const req = tgtOn ? -K.ev!.dir : (ghostLayer as any).req || 1; (ghostLayer as any).req = req;
-    ghostLayer.rotation = model.rotation * 0.5 + req * 18 * Math.PI / 180 * 0.9;
-    const hp = tgtOn ? Math.min(1, (K.ev!.h || 0) / 0.25) : 0;
+    if (tiltOn) ghostLayer.rotation = -K.ev!.dir * CUE_ANGLE * Math.PI / 180;
+    const hp = tiltOn ? Math.min(1, (K.ev!.h || 0) / 0.25) : 0;
     ghost.clear(); faceOutline(ghost, w, 0xff8fb0, 0.35 + 0.25 * Math.sin(S.t * 6) ** 2 + hp * 0.4, true);
     if (hp > 0) { ghost.beginFill(0xff8fb0, 0.12 * hp); ghost.drawEllipse(0, -w * 0.62, w * 0.98, w * 1.28); ghost.endFill(); }
   }
@@ -465,20 +483,19 @@ function updateMyLips(dt: number) {
 const pose: Record<string, number> = {};
 function applyParams(dt: number) {
   if (!character) return;
-  const b = S.blink > 0 ? Math.abs(S.blink - 0.08) / 0.08 : 1;
-  const eye = clamp(P.ParamEyeOpen) * b;
+  const eye = clamp(P.ParamEyeOpen);
   const v = (id: string, x: number) => { pose[id] = x; };
   const br = Math.sin(S.breathPh);
-  v('ParamAngleX', P.ParamAngleX); v('ParamAngleY', P.ParamAngleY + br * 0.8); v('ParamAngleZ', P.ParamAngleZ);
+  v('ParamAngleX', P.ParamAngleX); v('ParamAngleY', P.ParamAngleY + br * .75 - P.speech * 2.4); v('ParamAngleZ', P.ParamAngleZ);
   v('ParamEyeBallX', P.ParamEyeBallX); v('ParamEyeBallY', P.ParamEyeBallY);
-  v('ParamEyeLOpen', eye); v('ParamEyeROpen', eye); v('ParamEyeLSmile', P.ParamEyeSmile); v('ParamEyeRSmile', P.ParamEyeSmile);
+  v('ParamEyeLOpen', eye * blinkOpen(S.blink, 'L')); v('ParamEyeROpen', eye * blinkOpen(S.blink, 'R')); v('ParamEyeLSmile', P.ParamEyeSmile); v('ParamEyeRSmile', P.ParamEyeSmile);
   v('ParamTere', P.ParamTere); v('ParamTear', P.ParamTear);
   v('ParamMouthForm', clamp(P.ParamMouthForm, -1, 1));
-  const talk = voice.mouthOpen();
+  const talk = T.speech;
   // 서린 입술: 그녀의 리듬(따라 할 신호) + 내 입술에 끌려 같이 열림
   const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.04 + (K.her * 0.5 + 0.5) * (0.28 + K.inten * 0.4) + (K.lip * 0.5 + 0.5) * 0.22 + K.touchFx * 0.12) : 0;
   v('ParamMouthOpenY', Math.max(talk, kissMouth, !K.on && S.phase === 'play' && S.stage === 'forehead' && S.her !== 'CLOSED' ? .15 : 0));
-  for (const s of ['L', 'R']) { v(`ParamBrow${s}Y`, P.ParamBrowY); v(`ParamBrow${s}Angle`, P.ParamBrowAngle); v(`ParamBrow${s}Form`, clamp(P.ParamBrowForm, -1, 1)); }
+  for (const s of ['L', 'R']) { v(`ParamBrow${s}Y`, P.ParamBrowY + P.speech * .32); v(`ParamBrow${s}Angle`, P.ParamBrowAngle); v(`ParamBrow${s}Form`, clamp(P.ParamBrowForm, -1, 1)); }
   v('ParamBodyAngleX', P.ParamBodyAngleX + Math.sin(S.t * 0.5) * 1.2); v('ParamBodyAngleZ', P.ParamBodyAngleZ);
   v('ParamBreath', 0.5 + 0.5 * br);
   character.apply(pose, dt);
@@ -704,7 +721,7 @@ function startKiss() {
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
   $('kguide').innerHTML = (cam.enabled ? '서린의 입술을 따라 천천히 열고 닫아 보세요' : '서린의 입술을 따라 화면을 위아래로 드래그하세요') + '<br>서린의 볼·머리·목·허리를 직접 터치해 보세요';
-  (['cheek', 'hair', 'neck', 'waist'] as const).forEach((loc, i) => setTimeout(() => { if (!K.on || !model) return; const c = HV[loc], pt = model.toGlobal(new PIXI.Point(face.x + c.pos[0] * face.h, face.y + c.pos[1] * face.h)); ring(pt.x, pt.y, face.h * model.scale.y * 0.18); }, 2600 + i * 350));
+  (['cheek', 'hair', 'neck', 'waist'] as const).forEach((loc, i) => setTimeout(() => { if (!K.on || !model) return; const c = HV[loc], pt = touchFrame(loc).toGlobal(new PIXI.Point(face.x + c.pos[0] * face.h, face.y + c.pos[1] * face.h)); ring(pt.x, pt.y, face.h * model.scale.y * 0.18); }, 2600 + i * 350));
   sound.smack(0.15, 1.3); sound.chime('soft'); buzz(2); setTimeout(() => sound.sigh(0.5), 700);
   const t0 = performance.now();
   const f = () => { const k = (performance.now() - t0) / 1000; flash.alpha = k < 0.25 ? k / 0.25 * 0.35 : Math.max(0, 0.35 - (k - 0.25) * 0.4); if (k < 1.2) requestAnimationFrame(f); };
@@ -731,7 +748,9 @@ function setHand(h: Hand, side = 0) {
 const TILT_N = 4;
 function tiltCue(req: number, i: number) {
   const el = $('tiltcue');
-  el.innerHTML = `<b>${req > 0 ? '↷' : '↶'}</b><span>${req > 0 ? '오른쪽' : '왼쪽'}으로 기울이기${cam.face ? '' : ' (옆으로 밀기)'} · ${i + 1}/${TILT_N}</span>${K.combo > 1 ? `<em>${K.combo} 콤보!</em>` : ''}`;
+  const side = req > 0 ? '오른쪽' : '왼쪽';
+  const action = cam.face ? '고개를 ' + side + '으로 기울여요' : side + '으로 밀어요';
+  el.innerHTML = `<b>${req > 0 ? '↷' : '↶'}</b><span>${action} · ${i+1}/${TILT_N}</span>${K.combo > 1 ? `<em>${K.combo} 콤보!</em>` : ''}`;
   el.classList.add('on');
 }
 let qCancel: null | (() => void) = null;
@@ -776,7 +795,8 @@ function award(id: string) {
   if (!album.data[id]?.img) album.add(id, snap());
 }
 function evStart(type: Ev['type'], skey = '') {
-  const dir = Math.random() < 0.5 ? -1 : 1;
+  const dir = type === 'tilt' && cam.face && Math.abs(cam.tilt) > 8
+    ? -Math.sign(cam.tilt) : Math.random() < 0.5 ? -1 : 1;
   K.ev = { type, t: 0, dur: type === 'peek' ? 2 : type === 'tease' ? 3.2 : 99, dir, acc: 0, done: false, d0: cam.dist, dx: 0 };
   S.lineCD = 0;
   if (type === 'peek') {
@@ -785,8 +805,9 @@ function evStart(type: Ev['type'], skey = '') {
   }
   if (type === 'tilt') {
     // 서린이 고개를 기울인 반대쪽으로 맞춰 기울이기 · 4박자 콤보
-    say('', '(서린이 고개를 기울인다… 반대쪽으로 맞춰 볼까?)', 2000);
-    K.combo = 0; const e = K.ev!; e.acc = 0; e.dx = 0; e.d0 = 0; e.h = 0; e.w = 0; e.key = cam.face ? 'wait' : '';
+    $('kguide').style.opacity = '0';
+    say('', '(서린이 고개를 기울인다…)', 1700);
+    K.combo = 0; const e = K.ev!; e.acc = 0; e.dx = 0; e.d0 = 0; e.h = 0; e.w = 0; e.tracking = cam.face; e.key = cam.face ? 'wait' : '';
     tiltCue(-dir, 0);
   }
   if (type === 'tease') { say('', '(서린이 장난스럽게 입술을 살짝 뗀다… 기다려 볼까?)', 2000); sound.giggle(); }
@@ -817,19 +838,38 @@ function applyOpt(o: Opt) {
 }
 function evEnd(linger = 1.2) { if (!K.ev) return; K.ev.done = true; K.ev.dur = K.ev.t + linger; $('tiltcue').classList.remove('on'); }
 function evStep(dt: number) {
+  const cue = K.ev?.type === 'tilt' ? K.ev : null;
+  if (cue?.key === 'hold') {
+    // Let both faces settle on the successful beat before the next cue.
+    cue.d0 += dt;
+    if (cue.d0 >= .38) {
+      cue.d0 = 0;
+      K.manualTilt = 0;
+      if (cue.done) cue.key = '';
+      else {
+        const same = Math.random() >= .75;
+        if (!same) cue.dir = -cue.dir;
+        cue.tracking = cam.face;
+        cue.key = cam.face ? (same ? 'center' : 'wait') : '';
+        tiltCue(-cue.dir, cue.dx);
+      }
+    }
+  }
+  const guiding = cue && (!cue.done || cue.key === 'hold');
+  if (!guiding || cam.face) K.manualTilt = 0;
+  const player = cam.face ? clamp(cam.tilt, -28, 28) : K.manualTilt;
+  K.myTilt += (player - K.myTilt) * (1 - Math.exp(-dt * 21));
+  K.tiltVis = guiding ? cue.dir * CUE_ANGLE : oppositeRoll(player);
+  const wasAngled = K.angled;
+  K.angled = cam.face && pairedTilt(player, P.ParamAngleZ) ? 1 : 0;
   if (!K.ev) {
-    // 이벤트가 없을 때: 서린이 내 기울임에 맞춰 반대쪽으로 자연스럽게 기운다
-    const mt = cam.face && Math.abs(cam.tilt) > 6 ? -clamp(cam.tilt / 20, -1, 1) * 0.85 : 0;
-    K.tiltVis += (mt - K.tiltVis) * (1 - Math.exp(-dt * 1.8));
     K.away = Math.max(0, K.away - dt * 1.5);
-    const ang = cam.face && Math.abs(cam.tilt) > 8 && Math.abs(K.tiltVis) > 0.4 ? 1 : 0;
     K.angleCD = Math.max(0, K.angleCD - dt);
-    if (ang && !K.angled && K.angleCD <= 0 && K.breathing <= 0) {
+    if (K.angled && !wasAngled && K.angleCD <= 0 && K.breathing <= 0) {
       K.angleCD = 10; K.touchFx = Math.max(K.touchFx, 0.7); buzz(0); sound.sigh(0.4);
       pieces.add(1); popReward('각도 +1 ♥');
       if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(고개가 엇갈리며, 입술이 더 깊이 맞닿는다)', '(서린도 고개를 기울여 당신을 맞이한다)']), 1800); }
     }
-    K.angled = ang;
     if (K.breathing > 0 || K.bond > 0.92 || K.t < 4) return;
     K.evT -= dt;
     if (K.evT <= 0 && K.evQ.length) { const nx = K.evQ.shift()!; if (SURPRISES[nx]) evStart('surprise', nx); else evStart(nx as Ev['type']); }
@@ -844,43 +884,42 @@ function evStep(dt: number) {
       evEnd(1.4);
     }
   }
-  if (e.type === 'tilt') {
-    K.tiltVis += ((e.done ? 0 : e.dir) - K.tiltVis) * (1 - Math.exp(-dt * 5));
-    if (!e.done) {
-      const req = -e.dir, tl = cam.tilt * req;
-      e.d0 += dt;
-      // 방금 전 박자에서 기울인 고개가 가운데를 지나야 이번 박자 판정 시작 (억울한 코 콩 방지)
-      if (e.key === 'wait' && tl > -4) e.key = '';
-      if (e.key === 'center' && Math.abs(tl) < 5) e.key = '';   // 같은 쪽이 연속이면 고개를 한 번 세웠다가 다시 기울여야 인정
-      if ((e.w || 0) > 0.05) S.shake = Math.max(S.shake, (e.w || 0) * 0.5);
-      if (cam.face && !e.key && e.d0 > 0.35) {
-        if (tl > 10) e.h! += dt; else e.h = Math.max(0, e.h! - dt * 0.5);
-        if (tl < -10) e.w! += dt; else e.w = Math.max(0, e.w! - dt * 0.5);
-      }
-      const miss = e.d0 > 2.4, hit = e.h! > 0.25 || e.key === 'hit', bump = e.w! > 0.3 || e.key === 'bump' || (miss && e.key === 'wait' && tl < -10);
-      if (hit || bump || miss) {
-        if (hit) {
-          K.combo++; e.acc++;
-          K.bond = clamp(K.bond + 0.02 * (1 + (K.combo - 1) * 0.35)); K.pulse = 1; buzz(0); heartsBurst(3 + K.combo * 2);
-          sound.smack(0.18, 1.2 + K.combo * 0.05); sound.sigh(0.3 + K.combo * 0.05); K.touchFx = 0.8; pieces.add(K.combo); popReward(`+${K.combo} ♥`);
-          if (K.combo === 2) { S.lineCD = 0; say('', '(코끝이 비껴가며, 입술이 더 깊이 포개진다)', 1400); }
-        } else if (bump) {
-          K.combo = 0; sound.bump(); setTimeout(() => sound.giggle(), 250); S.shake = 0.6; buzz(2); K.bumpT = 1;
-          K.bond = clamp(K.bond - 0.02); K.comfort = clamp(K.comfort + 0.03);
-          S.lineCD = 0; say('서린', pick(['풉… 코 부딪혔어요. (웃음)', '아야… (웃음) 반대예요, 반대.', '(둘 다 웃음이 터진다)']), 1600); award('bump');
-        } else { K.combo = 0; sound.bump(); S.lineCD = 0; say('', '(코끝이 살짝 스친다)', 1100); }
-        e.dx++; e.d0 = 0; e.h = 0; e.w = 0;
-        if (e.dx >= TILT_N) {
-          $('tiltcue').classList.remove('on');
-          if (e.acc >= TILT_N) { sound.smack(0.3, 1.4); K.bond = clamp(K.bond + 0.05); heartsBurst(16); buzz(1); pieces.add(5); popReward('퍼펙트! +5 ♥'); S.lineCD = 3; say('', '(완벽하게 포개진 입술… 서린이 작게 숨을 내쉰다)', 2200); award('tilt_ok'); }
-          else if (e.acc >= 2) { S.lineCD = 3; say('서린', '(웃음) …점점 잘하네요.', 1600); }
-          else { S.lineCD = 3; say('서린', '(웃음) 우리 코가 자꾸 만나요.', 1600); }
-          evEnd(1.4);
-        } else {
-          const same = Math.random() >= 0.75;   // 대체로 번갈아 기울임
-          if (!same) e.dir = -e.dir;
-          e.key = cam.face ? (same ? 'center' : 'wait') : ''; tiltCue(-e.dir, e.dx);
-        }
+  if (e.type === 'tilt' && !e.done && e.key !== 'hold') {
+    if (e.tracking !== cam.face) {
+      e.tracking = cam.face;
+      e.h = e.w = 0;
+      if (e.key === 'wait' || e.key === 'center') e.key = '';
+      tiltCue(-e.dir, e.dx);
+    }
+    const tl = cam.face ? -e.dir * cam.tilt : 0;
+    e.d0 += dt;
+    // 방금 전 박자에서 기울인 고개가 가운데를 지나야 이번 박자 판정 시작 (억울한 코 콩 방지)
+    if (e.key === 'wait' && tl > -4) e.key = '';
+    if (e.key === 'center' && Math.abs(tl) < 5) e.key = '';   // 같은 쪽이 연속이면 고개를 한 번 세웠다가 다시 기울여야 인정
+    if ((e.w || 0) > 0.05) S.shake = Math.max(S.shake, (e.w || 0) * 0.5);
+    if (cam.face && !e.key && e.d0 > 0.35) {
+      if (tl > 10 && pairedTilt(cam.tilt, P.ParamAngleZ)) e.h! += dt; else e.h = Math.max(0, e.h! - dt * 0.5);
+      if (tl < -10) e.w! += dt; else e.w = Math.max(0, e.w! - dt * 0.5);
+    }
+    const miss = e.d0 > 2.4, hit = e.h! > 0.25 || e.key === 'hit', bump = e.w! > 0.3 || e.key === 'bump' || (miss && e.key === 'wait' && tl < -10);
+    if (hit || bump || miss) {
+      if (hit) {
+        K.combo++; e.acc++;
+        K.bond = clamp(K.bond + 0.02 * (1 + (K.combo - 1) * 0.35)); K.pulse = 1; buzz(0); heartsBurst(3 + K.combo * 2);
+        sound.smack(0.18, 1.2 + K.combo * 0.05); sound.sigh(0.3 + K.combo * 0.05); K.touchFx = 0.8; pieces.add(K.combo); popReward(`+${K.combo} ♥`);
+        if (K.combo === 2) { S.lineCD = 0; say('', '(코끝이 비껴가며, 입술이 더 깊이 포개진다)', 1400); }
+      } else if (bump) {
+        K.combo = 0; sound.bump(); setTimeout(() => sound.giggle(), 250); S.shake = 0.6; buzz(2); K.bumpT = 1;
+        K.bond = clamp(K.bond - 0.02); K.comfort = clamp(K.comfort + 0.03);
+        S.lineCD = 0; say('서린', pick(['풉… 코 부딪혔어요. (웃음)', '아야… (웃음) 반대예요, 반대.', '(둘 다 웃음이 터진다)']), 1600); award('bump');
+      } else { K.combo = 0; sound.bump(); S.lineCD = 0; say('', '(코끝이 살짝 스친다)', 1100); }
+      e.dx++; e.d0 = 0; e.h = 0; e.w = 0; e.key = 'hold';
+      $('tiltcue').classList.remove('on');
+      if (e.dx >= TILT_N) {
+        if (e.acc >= TILT_N) { sound.smack(0.3, 1.4); K.bond = clamp(K.bond + 0.05); heartsBurst(16); buzz(1); pieces.add(5); popReward('퍼펙트! +5 ♥'); S.lineCD = 3; say('', '(완벽하게 포개진 입술… 서린이 작게 숨을 내쉰다)', 2200); award('tilt_ok'); }
+        else if (e.acc >= 2) { S.lineCD = 3; say('서린', '(웃음) …점점 잘하네요.', 1600); }
+        else { S.lineCD = 3; say('서린', '(웃음) 우리 코가 자꾸 만나요.', 1600); }
+        evEnd(1.4);
       }
     }
   }
@@ -1152,8 +1191,9 @@ function result() {
   $('result').classList.add('on');
 }
 function reset() {
+  motion.reset(restPose);
   Object.assign(S, { distT: 0, taps: 0, good: 0, perfect: 0, rush: 0, streak: 0, lastStepBeat: -1, tapCD: 0, stepFx: 0, sig: '', sigT: 0, sigDur: 0, sigCD: 4, sigTapped: false, sigPaid: false, stage: '', fhits: 0 });
-  Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, rot: 0, moodShown: 0.42 });
+  Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, blinkT: 2, blink: 0, glanceT: 1.2, focusX: 0, focusY: 0, moodShown: 0.42 });
   qCancel?.(); $('tiltcue').classList.remove('on'); run.cards = []; run.pieces = 0; run.tongueN = 0; run.tongueCD = 0; S.meong = 0; newCards.clear(); S.smileWin = false; S.awaitingSmile = false; (S as any).smiled = false; (S as any).unlockedNext = false;
   Object.assign(S, { camHold: false, touchHold: false, startleCD: 0 }); if (cam.error) cam.error = '';
   voice.stop(); flash.alpha = 0; hearts.removeChildren(); K = K0(); hv.loc = ''; handSpr.alpha = 0; S.kb = 0; (S as any).kissOk = undefined; (S as any).kissSync = 0;
@@ -1197,7 +1237,7 @@ window.addEventListener('pointermove', e => {
   // 고개 기울이기 이벤트: 카메라가 없으면 옆으로 밀기
   const ev = K.ev;
   if (ev?.type === 'tilt' && !ev.done && !cam.face && !ev.key && ev.d0 > 0.3 && Math.abs(e.clientX - dragX0) > 45) {
-    const sd = Math.sign(e.clientX - dragX0); ev.key = sd === -ev.dir ? 'hit' : 'bump'; K.myTilt = sd; dragX0 = e.clientX;
+    const sd = Math.sign(e.clientX - dragX0); ev.key = sd === -ev.dir ? 'hit' : 'bump'; K.manualTilt = sd * CUE_ANGLE; dragX0 = e.clientX;
   }
 });
 const up = (e?: PointerEvent) => {
@@ -1215,8 +1255,8 @@ window.addEventListener('keydown', e => {
     if (e.code === 'ArrowUp' || e.code === 'KeyW') { K.keyU = true; e.preventDefault(); }
     if (e.code === 'ArrowDown' || e.code === 'KeyS') { K.keyD = true; e.preventDefault(); }
     if (e.code === 'Space' || e.code === 'ShiftLeft') { K.deep = true; e.preventDefault(); }
-    if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && K.ev?.type === 'tilt' && !K.ev.done && !K.ev.key && K.ev.d0 > 0.3) {
-      const sd = e.code === 'ArrowRight' ? 1 : -1; K.ev.key = sd === -K.ev.dir ? 'hit' : 'bump'; K.myTilt = sd;
+    if (!e.repeat && (e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !cam.face && K.ev?.type === 'tilt' && !K.ev.done && !K.ev.key && K.ev.d0 > 0.3) {
+      const sd = e.code === 'ArrowRight' ? 1 : -1; K.ev.key = sd === -K.ev.dir ? 'hit' : 'bump'; K.manualTilt = sd * CUE_ANGLE;
     }
     const hk: Record<string, Hand> = { Digit1: 'cheek', Digit2: 'hair', Digit3: 'neck', Digit4: 'waist' };
     if (hk[e.code] && !e.repeat) setHand(hk[e.code]);
@@ -1351,8 +1391,8 @@ app.ticker.add(() => {
   kissStep(dt);
   weather(dt);
   faceTargets(dt);
-  camera(dt);
   applyParams(dt);
+  camera(dt);
   updateMyLips(dt);
   hud();
   for (const h of hearts.children as any[]) {
