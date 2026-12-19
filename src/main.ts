@@ -481,13 +481,22 @@ function updateMyLips(dt: number) {
   }
 }
 const pose: Record<string, number> = {};
+// 살아 있는 느낌: 서로 다른 주기의 사인을 섞은 부드러운 잡음 (반복이 잘 안 느껴짐)
+const drift = (t: number) => Math.sin(t) * .55 + Math.sin(t * 2.31 + 1.3) * .3 + Math.sin(t * 4.17 + 2.1) * .15;
+const idle = { sx: 0, sy: 0, next: 0.6 };
 function applyParams(dt: number) {
   if (!character) return;
   const eye = clamp(P.ParamEyeOpen);
   const v = (id: string, x: number) => { pose[id] = x; };
   const br = Math.sin(S.breathPh);
-  v('ParamAngleX', P.ParamAngleX); v('ParamAngleY', P.ParamAngleY + br * .75 - P.speech * 2.4); v('ParamAngleZ', P.ParamAngleZ);
-  v('ParamEyeBallX', P.ParamEyeBallX); v('ParamEyeBallY', P.ParamEyeBallY);
+  // 대기 움직임: 고개 미세 흔들림 + 무게중심 이동 + 눈동자 미세 도약(사케이드)
+  const t = S.t, still = S.ending === 'push' ? 0 : K.on ? .5 : 1;
+  idle.next -= dt;
+  if (idle.next <= 0) { idle.next = .45 + Math.random() * 1.1; idle.sx = (Math.random() - .5) * .09; idle.sy = (Math.random() - .5) * .06; }
+  v('ParamAngleX', P.ParamAngleX + drift(t * .37) * 3.2 * still);
+  v('ParamAngleY', P.ParamAngleY + br * .75 - P.speech * 2.4 + drift(t * .29 + 3) * 2.2 * still);
+  v('ParamAngleZ', P.ParamAngleZ + drift(t * .23 + 7) * 2 * still);
+  v('ParamEyeBallX', P.ParamEyeBallX + idle.sx * still); v('ParamEyeBallY', P.ParamEyeBallY + idle.sy * still);
   v('ParamEyeLOpen', eye * blinkOpen(S.blink, 'L')); v('ParamEyeROpen', eye * blinkOpen(S.blink, 'R')); v('ParamEyeLSmile', P.ParamEyeSmile); v('ParamEyeRSmile', P.ParamEyeSmile);
   v('ParamTere', P.ParamTere); v('ParamTear', P.ParamTear);
   v('ParamMouthForm', clamp(P.ParamMouthForm, -1, 1));
@@ -496,8 +505,9 @@ function applyParams(dt: number) {
   const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.04 + (K.her * 0.5 + 0.5) * (0.28 + K.inten * 0.4) + (K.lip * 0.5 + 0.5) * 0.22 + K.touchFx * 0.12) : 0;
   v('ParamMouthOpenY', Math.max(talk, kissMouth, !K.on && S.phase === 'play' && S.stage === 'forehead' && S.her !== 'CLOSED' ? .15 : 0));
   for (const s of ['L', 'R']) { v(`ParamBrow${s}Y`, P.ParamBrowY + P.speech * .32); v(`ParamBrow${s}Angle`, P.ParamBrowAngle); v(`ParamBrow${s}Form`, clamp(P.ParamBrowForm, -1, 1)); }
-  v('ParamBodyAngleX', P.ParamBodyAngleX + Math.sin(S.t * 0.5) * 1.2); v('ParamBodyAngleZ', P.ParamBodyAngleZ);
+  v('ParamBodyAngleX', P.ParamBodyAngleX + Math.sin(S.t * 0.5) * 1.2 + drift(t * .17 + 11) * 2.5 * still); v('ParamBodyAngleZ', P.ParamBodyAngleZ + drift(t * .21 + 5) * 1.4 * still);
   v('ParamBreath', 0.5 + 0.5 * br);
+  const over = (window as any).__pose; if (over) Object.assign(pose, over);   // 디버그: 자세 강제
   character.apply(pose, dt);
 }
 
