@@ -9,6 +9,39 @@ const { SmileJudge } = await vite.ssrLoadModule('/src/smile.ts');
 const { SpeechMotion } = await vite.ssrLoadModule('/src/speechMotion.ts');
 const { CHAPTERS, progress, readAlbum } = await vite.ssrLoadModule('/src/story.ts');
 
+test('Seorin atlas parts fit the texture and each has its own padded region', async () => {
+  const { default: regions } = await vite.ssrLoadModule('/src/seorin/regions.json');
+  const parts = Object.entries(regions);
+  for (const [i, [name, [x, y, w, h]]] of parts.entries()) {
+    assert.ok(w > 0 && h > 0 && x >= 0 && y >= 0 && x+w <= 2048 && y+h <= 2048, name);
+    for (const [other, [a, b, c, d]] of parts.slice(i+1)) {
+      assert.ok(x+w < a || a+c < x || y+h < b || b+d < y, name + ' overlaps ' + other);
+    }
+  }
+});
+
+test('The tilted portrait keeps both irises inside the eyelids and the two lip curves aligned', async () => {
+  const { default: regions } = await vite.ssrLoadModule('/src/seorin/regions.json');
+  const { default: curves } = await vite.ssrLoadModule('/src/seorin/landmarks.json');
+  for (const [side, cx, cy] of [['L', 423, 368], ['R', 575, 329]]) {
+    const [x, y, w, h] = regions['Iris' + side].slice(4);
+    assert.deepEqual([x+w/2, y+h/2], [cx, cy]);
+    const points = curves[side];
+    assert.ok(points[0][0] < cx && points.at(-1)[0] > cx);
+    for (const [i, [px, top, bottom]] of points.entries()) {
+      assert.ok(!i || px > points[i-1][0]);
+      assert.ok(top <= bottom);
+      if (Math.abs(px-cx) < 4) assert.ok(top < cy && cy < bottom);
+    }
+  }
+  assert.deepEqual(regions.UpperLip.slice(4), regions.LowerLip.slice(4));
+  const [x, y, w, h] = regions.UpperLip.slice(4);
+  for (const [i, [px, py]] of curves.lip.entries()) {
+    assert.ok(!i || px > curves.lip[i-1][0]);
+    assert.ok(px > x && px < x+w && py > y && py < y+h);
+  }
+});
+
 test('Legacy albums carry over unlocks without old portraits and tolerate damaged JSON', () => {
   const img = 'data:image/jpeg;base64,YWJj';
   const old = JSON.stringify({ smile: { t: 7, img }, bell: { t: 4, img }, unknown: { t: 5, img } });

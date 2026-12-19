@@ -58,7 +58,9 @@ const backGlow = new PIXI.Sprite(softTex); backGlow.anchor.set(0.5); backGlow.ti
 world.addChild(backGlow);
 const handBackLayer = new PIXI.Container(); world.addChild(handBackLayer);
 const charLayer = new PIXI.Container(); world.addChild(charLayer);
-const grade = new PIXI.filters.ColorMatrixFilter(); charLayer.filters = [grade];
+const grade = new PIXI.filters.ColorMatrixFilter();
+grade.resolution = app.renderer.resolution;
+charLayer.filters = [grade];
 const handLayer = new PIXI.Container(); world.addChild(handLayer);
 const handTex = PIXI.Texture.from(handCanvas()), ringTex = PIXI.Texture.from(ringCanvas());
 const handSpr = new PIXI.Sprite(handTex); handSpr.anchor.set(0.5, 0.3); handSpr.alpha = 0; handLayer.addChild(handSpr);
@@ -165,6 +167,12 @@ function showHand(loc: string, reject = false, side = 0) { hv.loc = loc; hv.t = 
 // 화면 터치 위치 → 손이 닿을 부위 (서린 얼굴 기준 좌표)
 function zoneAt(x: number, y: number): { h: Hand; side: number } | null {
   if (!model) return null;
+  // Keep the drag target with the lips, including on a tilted or turned head.
+  if (character) {
+    const mouth = character.mouth();
+    const size = face.h * model.scale.y;
+    if (Math.hypot((x - mouth.x) / (0.16 * size), (y - mouth.y) / (0.11 * size)) < 1) return null;
+  }
   const lp = model.toLocal(new PIXI.Point(x, y));
   const u = (lp.x - face.x) / face.h, v = (lp.y - face.y) / face.h, side = u < 0 ? -1 : 1, au = Math.abs(u);
   if (v > 0.56 && v < 1.5 && au < 0.95) return { h: 'waist', side };
@@ -223,7 +231,7 @@ function camera(dt: number) {
   const ref = Math.min(H, W * 1.35);
   // Keep the lower edge of the waist-up drawing below the viewport.
   const title = S.phase === 'title', wideTitle = title && W * 5 >= H * 6;
-  const f0 = (title && !wideTitle ? H * 0.24 : Math.max(ref * 0.32, H * 0.24)) / face.h;
+  const f0 = (title && !wideTitle ? H * 0.235 : Math.max(ref * 0.32, H * 0.24)) / face.h;
   const f1 = (ref * 0.78) / face.h;
   let s = f0 * Math.pow(f1 / f0, e);
   s *= 1 - S.tension * 0.05 * (1 - e * 0.5);              // 긴장하면 살짝 물러남
@@ -231,13 +239,13 @@ function camera(dt: number) {
   const kb = S.kb;
   s *= 1 - K.away * 0.13 - K.bumpT * 0.07 + (K.angled ? 0.025 : 0);
   s *= 1 + kb * (0.3 - K.pull * 0.08 + K.pulse * 0.012 + K.inten * 0.07 + (K.hand === 'waist' ? -0.12 : 0));
-  const fy = lerp(H * 0.34, H * 0.47, e) + kb * (H * 0.06 + K.lip * H * 0.012 - K.her * H * 0.006);
+  const fy = lerp(H * (title && !wideTitle ? 0.35 : 0.34), H * 0.47, e) + kb * (H * 0.06 + K.lip * H * 0.012 - K.her * H * 0.006);
   let fx = W * (wideTitle ? 0.71 : 0.5) + Math.sin(t * 0.4) * (4 + e * 6) - S.side * S.tension * 18;
   const sh = S.shake > 0 ? (Math.random() - 0.5) * S.shake * 26 : 0;
   fx += S.leave * W * 0.5;
   const rotT = (K.on ? K.tiltVis * 0.17 : 0) + (S.ending === 'push' ? S.side * 0.1 : S.her === 'AWAY' ? S.side * 0.07 : S.her === 'SHY' ? S.side * 0.035 : S.her === 'CLOSED' ? -0.05 : 0);
   S.rot += (rotT - S.rot) * (1 - Math.exp(-dt * 4));
-  model.pivot.set(face.x, face.y + face.h * 0.24 * kb);
+  model.pivot.set(face.x + (character?.face.lipOffsetX ?? 0) * kb, face.y + face.h * 0.24 * kb);
   model.scale.set(s); model.rotation = S.rot;
   model.position.set(fx + sh, fy + Math.sin(t * 0.55) * (3 + e * 4) + sh * 0.4);
   model.alpha = 1 - S.leave * 1.3;
@@ -293,7 +301,7 @@ function camera(dt: number) {
     handGlow.alpha = lerp(handGlow.alpha, K.touchFx * 0.12, 0.1);
   } else handGlow.alpha = lerp(handGlow.alpha, 0, 0.1);
   // 캐릭터 색보정
-  grade.reset(); grade.brightness(0.97 + S.mood * 0.04, false); grade.saturate(0.08 + S.mood * 0.1, true);
+  grade.reset(); grade.brightness(0.965 + S.mood * 0.02, false); grade.saturate(0.03 + S.mood * 0.035, true);
   S.shake = Math.max(0, S.shake - dt * 2);
 }
 
