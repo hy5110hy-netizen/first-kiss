@@ -2,24 +2,26 @@ import Foundation
 import AVFoundation
 import Capacitor
 
-/// 하루 목소리: iOS에 들어 있는 한국어 여성 음성 중 가장 품질이 좋은 것(프리미엄 > 향상됨 > 기본)으로 대사를 읽는다.
-@objc(HaruVoicePlugin)
-public class HaruVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate {
-    public let identifier = "HaruVoicePlugin"
-    public let jsName = "HaruVoice"
+/// 서린 목소리: iOS에 들어 있는 한국어 여성 음성 중 가장 품질이 좋은 것(프리미엄 > 향상됨 > 기본)으로 대사를 읽는다.
+@objc(CharacterVoicePlugin)
+public class CharacterVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate {
+    public let identifier = "CharacterVoicePlugin"
+    public let jsName = "CharacterVoice"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "speak", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise)
     ]
     private let synth = AVSpeechSynthesizer()
+    private var current: AVSpeechUtterance?
+    private var token = 0
     private var voice: AVSpeechSynthesisVoice?
 
     override public func load() {
         synth.delegate = self
         // 앱 오디오 세션을 건드리지 않아 배경음악·효과음(WebAudio)이 끊기지 않게
         synth.usesApplicationAudioSession = false
-        voice = HaruVoicePlugin.pickVoice()
+        voice = CharacterVoicePlugin.pickVoice()
     }
 
     private static func pickVoice() -> AVSpeechSynthesisVoice? {
@@ -36,6 +38,7 @@ public class HaruVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
 
     @objc func speak(_ call: CAPPluginCall) {
         let text = call.getString("text") ?? ""
+        let token = call.getInt("token") ?? 0
         let rate = Float(call.getDouble("rate") ?? 0.46)
         let pitch = Float(call.getDouble("pitch") ?? 1.12)
         let volume = Float(call.getDouble("volume") ?? 0.95)
@@ -48,6 +51,8 @@ public class HaruVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
             u.pitchMultiplier = max(0.5, min(2.0, pitch))
             u.volume = volume
             u.preUtteranceDelay = 0.05
+            self.current = u
+            self.token = token
             self.synth.speak(u)
             call.resolve()
         }
@@ -67,10 +72,22 @@ public class HaruVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
         call.resolve(["name": v?.name ?? "", "quality": q])
     }
 
+    private func report(_ utterance: AVSpeechUtterance, _ index: Int) {
+        guard utterance === current else { return }
+        notifyListeners("speech", data: ["token": token, "index": index])
+        if index < 0 { current = nil }
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        report(utterance, 0)
+    }
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
-        notifyListeners("word", data: [:])   // 입모양 동기화용
+        report(utterance, characterRange.location)
     }
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        notifyListeners("end", data: [:])
+        report(utterance, -1)
+    }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        report(utterance, -1)
     }
 }

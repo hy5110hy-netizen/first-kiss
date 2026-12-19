@@ -1,12 +1,13 @@
 {
   "name": "first-kiss",
   "version": "0.7.1",
-  "description": "첫 키스 — Live2D 프로토타입",
+  "description": "첫 키스 — 서린과 함께하는 감정 리듬 게임",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "ios:sync": "npm run build && npx cap sync ios",
-    "ios:open": "npx cap open ios"
+    "ios:open": "npx cap open ios",
+    "test": "tsc && node --test tests/*.test.mjs"
   },
   "keywords": [],
   "author": "",

@@ -7,3 +7,5 @@ ios/App/build/
 ios/App/fastlane/report.xml
 ios/App/fastlane/README.md
 ios/App/vendor/
+
+.env.local

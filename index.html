@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0a1e">
-<title>첫 키스 — 프로토타입</title>
+<title>첫 키스 · 서린</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <!--CORE-->
@@ -29,9 +29,10 @@
 
   #sub { position: fixed; left: 50%; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 74px); transform: translateX(-50%); width: min(620px, 92vw); text-align: center; pointer-events: none; opacity: 0; transition: opacity .35s; }
   #sub.on { opacity: 1; }
-  #sub .who { font-size: 12px; letter-spacing: .12em; color: var(--rose); margin-bottom: 6px; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
-  #sub .txt { display: inline-block; font-size: clamp(17px, 2.4vw, 21px); line-height: 1.55; padding: 10px 20px; border-radius: 16px; background: rgba(10,8,24,.38); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); text-shadow: 0 1px 10px rgba(0,0,0,.7); }
-  #sub.narr .txt { font-style: normal; color: #f3e6ff; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; font-size: clamp(15px, 2vw, 18px); opacity: .9; }
+  #sub .who { font-size: 12px; letter-spacing: .12em; color: #ffcada; margin-bottom: 4px; text-shadow: 0 1px 4px #150e24; width: fit-content; margin-inline: auto; padding: 3px 10px; border-radius: 100px; background: #21132dba; }
+  #sub .who:empty { display: none; }
+  #sub .txt { display: inline-block; font-size: clamp(17px, 2.4vw, 21px); line-height: 1.55; padding: 10px 20px; border-radius: 16px; background: rgba(10,8,24,.63); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); text-shadow: 0 1px 10px rgba(0,0,0,.7); }
+  #sub.narr .txt { font-style: normal; color: #fff6ff; background: #150d24a6; backdrop-filter: none; -webkit-backdrop-filter: none; font-size: clamp(15px, 2vw, 18px); opacity: .9; }
 
   #hold { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 14px; white-space: nowrap; color: var(--soft); pointer-events: none; opacity: 0; transition: opacity .5s, background .2s, transform .2s; }
   #hold.on { opacity: 1; }
@@ -69,7 +70,6 @@
   .stats small { display: block; font-size: 12px; color: var(--soft); margin-bottom: 4px; }
   .stats span { font-size: 20px; font-variant-numeric: tabular-nums; }
   .tip { font-size: 13px !important; opacity: .8; }
-  .credit { position: fixed; bottom: max(8px, env(safe-area-inset-bottom)); right: 12px; font-size: 11px; color: rgba(255,255,255,.35); pointer-events: none; }
   #mute { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font-size: 16px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
   /* ── 키스 단계 UI ── */
@@ -104,18 +104,18 @@
   .pop { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%); z-index: 20; pointer-events: none; font-size: 18px; font-weight: 600; color: #ffd2e0; text-shadow: 0 0 12px rgba(255,120,170,.9), 0 2px 8px rgba(0,0,0,.7); animation: popUp 1.3s ease-out forwards; }
   @keyframes popUp { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8) } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1) } 100% { opacity: 0; transform: translate(-50%, -36px) scale(1) } }
   @keyframes wob { 50% { transform: rotate(-12deg) } }
-  #kissui.smileonly #hands, #kissui.smileonly #deep, #kissui.smileonly #camst { display: none; }
   #choices.quick { z-index: 6; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 190px); }
   #choices.quick button { text-align: center; background: rgba(60,25,70,.72); border-color: rgba(255,170,200,.55); }
   #choices .qbar { display: block; height: 3px; border-radius: 2px; background: #ff8fb0; transform-origin: left; animation: qbar linear forwards; }
   @keyframes qbar { from { transform: scaleX(1) } to { transform: scaleX(0) } }
-  .chaps { display: grid; gap: 8px; width: min(420px, 90vw); margin: 4px 0 16px; }
-  .chap { font: inherit; text-align: left; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(22,16,44,.45); color: var(--ink); cursor: pointer; }
-  .chap small { grid-row: span 2; color: #ffd2e0; font-size: 12px; }
-  .chap b { font-weight: 500; font-size: 15px; }
-  .chap span { font-size: 12px; color: var(--soft); }
-  .chap.sel { border-color: rgba(255,170,200,.7); background: rgba(255,120,170,.18); }
-  .chap:disabled { opacity: .45; cursor: default; }
+  .chaps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; margin: clamp(10px, 2vh, 22px) 0; }
+  .chap { font: inherit; display: grid; justify-items: center; gap: 5px; padding: 11px 2px; border-radius: 14px; border: 1px solid var(--line); background: rgba(25,20,44,.68); color: var(--ink); cursor: pointer; }
+  .chap small { color: #ffd2e0; font-size: 11px; letter-spacing: .08em; }
+  .chap b { font-weight: 500; font-size: clamp(13px, 3.5vw, 15px); white-space: nowrap; }
+  .chap.sel { border-color: #f3adc6; background: linear-gradient(150deg, #784358bf, #4f355dbf); }
+  .chap:disabled { cursor: default; color: var(--soft); }
+  .chap:disabled small { color: #cfc4db; }
+  .chap:disabled small::before { content: ''; display: inline-block; width: 9px; height: 11px; margin-right: 4px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='%23cfc4db' stroke-width='1.4'%3E%3Crect x='1.5' y='6' width='9' height='7' rx='1.5'/%3E%3Cpath d='M3 6V4a3 3 0 0 1 6 0v2'/%3E%3C/svg%3E") center/contain no-repeat; }
   .linkbtn { font: inherit; font-size: 14px; background: none; border: 0; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 10px; min-height: 44px; }
   .cards { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 0 0 18px; max-width: min(460px, 92vw); }
   .card { position: relative; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--soft); }
@@ -123,8 +123,36 @@
   .card.new::after { content: 'NEW'; position: absolute; top: -6px; right: -6px; font-size: 10px; padding: 2px 6px; border-radius: 999px; background: #ff6f9f; color: #fff; }
   .card small { font-size: 10px; opacity: .7; text-align: center; }
   .card.locked .ph { color: rgba(255,255,255,.3); }
-  #title { justify-content: flex-start; overflow-y: auto; padding-top: max(36px, env(safe-area-inset-top)); }
-  #title .rules { margin: 6px 0 16px; }
+  #title { justify-content: flex-start; overflow-y: auto; padding: max(4vh, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(#0b081d70, transparent 18%, transparent 42%, #110c22c9 59%, #0c091c 96%); }
+  #title .tag { color: #ffcade; margin: 0 0 4px; font-size: 11px; letter-spacing: .46em; text-indent: .46em; }
+  #title h1 { margin: 0; font-size: clamp(33px, 5.8vh, 58px); line-height: 1.2; }
+  #title header { min-height: 48vh; }
+  #menu { width: min(386px, 100%); padding: 0 2px; margin: auto 0; }
+  #tdesc { margin: 0 auto; color: #fff7f8; text-shadow: 0 1px 5px #10091d, 0 0 12px #10091d; font-size: clamp(15px, 2vh, 18px); }
+  #start { display: block; width: 100%; background: linear-gradient(115deg, #ffd2d9, #f2b6d8); color: #421d38; border: none; font-weight: 700; box-shadow: 0 6px 25px #f28db32e; }
+  #start::after { content: ' →'; font-weight: normal; margin-left: 6px; }
+  #options, #links { display: flex; justify-content: center; gap: 8px; align-items: center; }
+  #options { margin: 12px 0 2px; }
+  #options .camtog { font-size: 13px; padding: 8px 10px; margin: 0; flex: 1; }
+  #links :is(button,summary) { font-size: 13px; padding: 10px 5px; color: #e4daea; text-decoration: none; }
+  #links summary { cursor: pointer; line-height: 24px; }
+  #links { position: relative; flex-wrap: wrap; }
+  #links details[open] { order: 1; width: 100%; }
+  #title .rules { margin: 0; padding: 15px; background: #211a32; border-radius: 14px; }
+  #title .rules b { min-width: 3em; }
+  @media (max-height: 710px) {
+    #title { padding-top: max(2.5vh, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+    #title header { min-height: 47vh; }
+    .chap { gap: 2px; padding: 7px 2px; }
+    #tdesc { font-size: 14px; line-height: 1.5; }
+    #start { padding: 10px; }
+    #options { margin-top: 8px; }
+  }
+  @media (min-aspect-ratio: 6/5) {
+    #title { padding-right: 54%; padding-left: 5%; justify-content: safe center; background: linear-gradient(90deg, #0d091df2 8%, #0d091dbf 43%, transparent 70%); }
+    #title header { min-height: 0; margin-bottom: 4vh; }
+    #menu { margin: 0; }
+  }
   #album { background: rgba(8,6,20,.94); justify-content: flex-start; overflow-y: auto; padding-top: max(28px, env(safe-area-inset-top)); z-index: 8; }
   #agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px 10px; width: min(520px, 94vw); margin: 16px 0 20px; justify-items: center; }
   #agrid .card { width: 92px; } #agrid .card img, #agrid .card .ph { width: 92px; height: 122px; }
@@ -148,6 +176,12 @@
   @media (orientation: landscape) and (max-height: 520px) { #deep { left: auto; right: max(64px, calc(env(safe-area-inset-right) + 56px)); transform: none; bottom: max(14px, env(safe-area-inset-bottom)); } #kguide { display: none; } }
   @media (max-width: 520px) { #hands button { width: 56px; } #deep { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 4px); } }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--soft); font-size: 14px; letter-spacing: .1em; }
+  #kissui:not(.on) #deep, #kissui.smileonly #deep, #kissui.smileonly #camst { display: none; }
+  .screen { touch-action: pan-y; overscroll-behavior: contain; }
+  .screen > * { flex-shrink: 0; }
+  #result { overflow-y: auto; justify-content: safe center; }
+  .screen:not(.on) { visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+  .screen:not(.on) * { pointer-events: none; }
 </style>
 </head>
 <body>
@@ -187,21 +221,29 @@
 </div>
 
 <div id="title" class="screen">
-  <div class="tag">PROTOTYPE · LIVE2D</div>
-  <h1>첫 키스</h1>
-  <p class="serif" id="tdesc">첫 데이트가 끝나가는 밤, 한강.<br>그녀가 걸음을 멈추고 당신을 바라본다.</p>
-  <div class="chaps" id="chapters"></div>
-  <div class="rules">
-    <div id="rule1"><b>누르기</b><span>화면(또는 스페이스)을 누르고 있으면 다가갑니다.</span></div>
-    <div><b>읽기</b><span>그녀가 눈을 맞출 때만. 입술을 힐끗 보면 기회, 입술을 깨물면 기다려 주세요.</span></div>
-    <div><b>서두름</b><span>쉬지 않고 계속 다가가거나 엇박에 다가가면 그녀가 당신을 밀어냅니다.</span></div>
-    <div><b>망설임</b><span>기회를 너무 놓치면 분위기가 식습니다.</span></div>
+  <header><div class="tag">SEORIN</div><h1>첫 키스</h1></header>
+  <div id="menu">
+    <p class="serif" id="tdesc"></p>
+    <div class="chaps" id="chapters" role="group" aria-label="챕터 선택"></div>
+    <button class="btn" id="start">시작하기</button>
+    <div id="options">
+      <button class="camtog" id="voicetog" aria-pressed="true"></button>
+      <button class="camtog" id="camtog" hidden aria-pressed="false"></button>
+    </div>
+    <div id="links">
+      <button class="linkbtn" id="albumbtn">추억 앨범</button>
+      <details>
+        <summary>플레이 방법</summary>
+        <div class="rules">
+          <div><b>박자</b><span>심장이 두근할 때 화면을 한 번 톡 눌러요. 이어폰을 끼면 박자를 듣기 좋아요.</span></div>
+          <div><b>시선</b><span>서린이 눈을 맞추면 다가가고, 시선을 피하거나 입술을 깨물면 기다려 주세요.</span></div>
+          <div><b>간격</b><span>세 번 연속 다가갔다면 한 박자 쉬어요. 너무 오래 기다리면 분위기가 식어요.</span></div>
+          <div><b>이마</b><span>이마가 닿으면 세 박자를 맞추세요. 서린이 눈을 감으면 한 번 더 톡 눌러요.</span></div>
+          <div><b>다음 장</b><span>키스에 성공하면 다음 이야기가 열려요.</span></div>
+        </div>
+      </details>
+    </div>
   </div>
-  <button class="btn" id="start">시작하기</button>
-  <div><button class="camtog" id="camtog" hidden aria-pressed="false"></button></div>
-  <div><button class="camtog" id="voicetog" aria-pressed="true"></button></div>
-  <div><button class="linkbtn" id="albumbtn">추억 앨범</button></div>
-  <p class="tip">소리를 켜고 플레이하세요 · 이어폰 권장</p>
 </div>
 
 <div id="result" class="screen">
@@ -241,7 +283,6 @@
 </div>
 
 <button id="mute" aria-label="소리 켜기/끄기">♪</button>
-<div class="credit">Live2D 샘플 모델 “Haru” © Live2D Inc. · 프로토타입 전용</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
