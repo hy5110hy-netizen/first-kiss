@@ -103,32 +103,36 @@
     "hairEdge": 0.09
   },
   "xLeft": {
-    "_doc": "Turning to screen left shows the whole screen-right cheek (not covered by the fringe), so that side is slimmed: its outline travels a little further than the features and the chin.",
+    "_doc": "Turning to screen left: the far (screen-left) cheek sits under the fringe and pinched, so it folds less than when turning right.",
     "outline": {
       "near": [
-        0.28,
-        0.29,
-        0.31,
-        0.32,
-        0.31,
-        0.28
+        0.21,
+        0.2,
+        0.19,
+        0.19,
+        0.19,
+        0.2
       ],
       "far": [
-        0.13,
-        0.14,
-        0.15,
-        0.16,
         0.17,
-        0.2
+        0.18,
+        0.19,
+        0.19,
+        0.2,
+        0.21
       ]
     },
-    "chin": 0.22,
     "eye": {
       "near": 0.24,
       "far": 0.22,
-      "nearW": 0.96,
-      "farW": 0.92
+      "nearW": 1.0,
+      "farW": 0.93
     },
-    "cheek": 0.22
+    "brow": {
+      "near": 0.25,
+      "far": 0.22,
+      "nearW": 1.0,
+      "farW": 0.9500000000000001
+    }
   }
 }
