@@ -4,6 +4,8 @@
   "description": "첫 키스 — 서린과 함께하는 감정 리듬 게임",
   "scripts": {
     "dev": "vite",
+    "preview:pack": "vite build && node tools/pack-preview.cjs",
+    "rig:report": "node tools/rig-report.cjs",
     "dev:coderig": "vite --mode coderig",
     "build": "vite build",
     "build:coderig": "vite build --mode coderig",

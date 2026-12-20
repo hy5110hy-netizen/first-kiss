@@ -1,12 +1,17 @@
+import { createStudio } from './studio';
 import * as PIXI from 'pixi.js';
 import { loadCharacter, type Character } from './character';
-import { BLINK_TIME, CUE_ANGLE, Motion, blinkOpen, oppositeRoll, pairedTilt, poseRate, smoothStep } from './motion';
+import { CUE_ANGLE, oppositeRoll, pairedTilt, smoothStep } from './motion';
+import { target, follow, restPose, playPose, type Channels } from './performance';
+import { review, portrait, actor, actorSubject } from './portrait';
 import { Sound } from './audio';
 import { cam } from './lipcam';
 import { SmileJudge } from './smile';
 import { voice } from './voice';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
+document.title = '첫 키스 · ' + actor;
+for (const node of document.querySelectorAll('[data-subject]')) node.textContent = actorSubject;
 const native = Capacitor.isNativePlatform();
 // 진동: iPhone 앱에서는 Taptic Engine, 안드로이드 웹에서는 vibrate
 function buzz(level: 0 | 1 | 2) {
@@ -140,7 +145,7 @@ const S = {
   sig: '' as '' | 'lips' | 'hair' | 'bite', sigT: 0, sigDur: 0, sigCD: 4, sigTapped: false, sigPaid: false, stage: '' as '' | 'forehead', fhits: 0,
   her: 'LOOK' as Her, herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, t: 0, playT: 0,
   choice2: false, lineCD: 0, misses: 0, ending: '' as '' | 'kiss' | 'push' | 'cold',
-  shake: 0, leave: 0, blinkT: 2, blink: 0, breathPh: 0, glanceT: 1.2, focusX: 0, focusY: 0,
+  shake: 0, leave: 0, blinkT: 2, blink: 0, breathPh: 0, glanceT: 1.2,
   moodShown: 0.42, lastTensionLine: 0, kb: 0, approach: 0, camHold: false, touchHold: false, startleCD: 0, smileWin: false, awaitingSmile: false, meong: 0,
 };
 (window as any).__S = S;
@@ -151,10 +156,10 @@ let model: PIXI.Container | undefined, face = { x: 0, y: 0, h: 1 };
 // ───────────────── 키스 단계 상태 ─────────────────
 type Hand = '' | 'cheek' | 'hair' | 'neck' | 'waist';
 const HANDS: Record<string, { need: number; bonus: number; ok: string[]; early: string[]; pos: number[] }> = {
-  cheek: { need: 0, bonus: 1.25, ok: ['(서린의 볼이 당신 손바닥에 살며시 기댄다)'], early: ['…아.'], pos: [-0.5, 0.2] },
+  cheek: { need: 0, bonus: 1.25, ok: [`(${actor}의 볼이 당신 손바닥에 살며시 기댄다)`], early: ['…아.'], pos: [-0.5, 0.2] },
   hair: { need: 0.15, bonus: 1.3, ok: ['(손끝이 그녀의 머리카락 사이로 스민다)'], early: ['…아, 잠깐.'], pos: [0.42, -0.42] },
-  neck: { need: 0.35, bonus: 1.4, ok: ['(서린이 작게 숨을 들이쉰다)'], early: ['…간지러워요, 아직은.'], pos: [-0.42, 0.62] },
-  waist: { need: 0.5, bonus: 1.5, ok: ['(서린이 당신 쪽으로 몸을 기댄다)'], early: ['어… 아직은요.'], pos: [0, 0] },
+  neck: { need: 0.35, bonus: 1.4, ok: [`(${actorSubject} 작게 숨을 들이쉰다)`], early: ['…간지러워요, 아직은.'], pos: [-0.42, 0.62] },
+  waist: { need: 0.5, bonus: 1.5, ok: [`(${actorSubject} 당신 쪽으로 몸을 기댄다)`], early: ['어… 아직은요.'], pos: [0, 0] },
 };
 // 손 연출: 얼굴 기준 접촉점(얼굴 높이 배수), 회전, 진입 방향
 const HV: Record<string, { pos: number[]; rot: number; flip: number; from: number[]; size: number }> = {
@@ -211,15 +216,7 @@ const herHist: [number, number][] = [];
 (window as any).__K = () => K;
 
 // 부드럽게 보간되는 파라미터
-const restPose = {
-  ParamAngleX: 0, ParamAngleY: 0, ParamAngleZ: 0, ParamEyeBallX: 0, ParamEyeBallY: 0,
-  ParamEyeOpen: 1, ParamEyeSmile: 0, ParamTere: 0, ParamMouthForm: .42,
-  ParamBrowY: .25, ParamBrowAngle: .2, ParamBrowForm: .3,
-  ParamBodyAngleX: 0, ParamBodyAngleZ: 0, ParamTear: 0, speech: 0, lean: 0,
-};
-const motion = new Motion(restPose);
-const PARAMS = Object.keys(restPose);
-const P = motion.value, T: Record<string, number> = { ...restPose };
+const P: Channels = { ...restPose }, T: Channels = { ...restPose };
 
 // ───────────────── 레이아웃 & 카메라 ─────────────────
 function camera(dt: number) {
@@ -260,7 +257,8 @@ function camera(dt: number) {
   const mouthX = kb > 0 && character ? model.toLocal(character.mouth()).x : face.x;
   model.pivot.set(lerp(face.x, mouthX, kb), face.y + face.h * 0.24 * kb);
   model.scale.set(s);
-  model.position.set(fx + sh, fy + Math.sin(t * 0.55) * (3 + e * 4) + sh * 0.4);
+  model.rotation = P.roll;
+  model.position.set(fx + sh, fy - (pose.ParamBreath-.5) * (portrait.gain?.breathLift??0) * face.h * .395 * s + Math.sin(t * 0.55) * (3 + e * 4) + sh * 0.4);
   model.alpha = 1 - S.leave * 1.3;
   backGlow.position.set(fx, fy - face.h * s * 0.2); backGlow.width = backGlow.height = face.h * s * 4.2; backGlow.alpha = 0.22 + S.mood * 0.22;
   keyLight.position.set(W * 0.18, H * 0.12); keyLight.alpha = K.on ? 0.06 : 0.16; keyLight.width = keyLight.height = Math.max(W, H) * 1.1;
@@ -285,7 +283,7 @@ function camera(dt: number) {
     { const pt = touchFrame(hv.loc).toGlobal(new PIXI.Point(face.x + c.pos[0] * mir * face.h, face.y + c.pos[1] * face.h)); bx = pt.x; by = pt.y; }
     hv.ox += (hv.tx - hv.ox) * (1 - Math.exp(-dt * 10)); hv.oy += (hv.ty - hv.oy) * (1 - Math.exp(-dt * 10));
     bx += hv.ox; by += hv.oy;
-    let ox = 0, oy = 0, rot = c.rot * mir + hv.ox / fh * 0.6 * mir, sc = 1;
+    let ox = 0, oy = 0, rot = c.rot * mir + P.roll + hv.ox / fh * 0.6 * mir, sc = 1;
     if (!hv.reject && !hv.out) {
       if (hv.loc === 'cheek') { ox = Math.sin(t * 1.5) * fh * 0.025; oy = Math.cos(t * 1.5) * fh * 0.018; rot += Math.sin(t * 1.5) * 0.05; }
       if (hv.loc === 'hair' && hv.id < 0) { const ph = (t * 0.55) % 1; ox = ph * fh * 0.16 * mir; oy = ph * fh * 0.2; rot += ph * 0.15 * mir; }
@@ -319,47 +317,16 @@ function camera(dt: number) {
 }
 
 // ───────────────── 서린의 표정 (Live2D 파라미터) ─────────────────
+let studio:ReturnType<typeof createStudio>|undefined;
 function faceTargets(dt: number) {
   const t = S.t, m = S.mood, d = vd(), ten = S.tension, side = S.side;
-  const set = (k: string, v: number) => (T[k] = v);
-  set('ParamTear', 0);
-  switch (S.her) {
-    case 'LOOK': {
-      S.glanceT -= dt;
-      const glance = d > 0.55 && m > 0.6 && S.glanceT < 0.6 && S.glanceT > 0; // 입술을 힐끗
-      if (S.glanceT < 0) {
-        S.glanceT = 1.9 + Math.random() * 2.6;
-        S.focusX = (Math.random() - .5) * .25;
-        S.focusY = (Math.random() - .5) * .17;
-      }
-      set('ParamAngleX', S.focusX * 7);
-      set('ParamAngleY', glance ? -3 : Math.sin(t * .65) * .85);
-      set('ParamAngleZ', 0);
-      set('ParamEyeBallX', S.focusX); set('ParamEyeBallY', glance ? -0.55 : S.focusY);
-      set('ParamEyeOpen', 1 - d * 0.12); set('ParamEyeSmile', m * 0.35);
-      set('ParamMouthForm', 0.15 + m * 0.65); set('ParamBrowY', 0.25); set('ParamBrowAngle', 0.2); set('ParamBrowForm', 0.3);
-      set('ParamBodyAngleX', 0); set('ParamBodyAngleZ', 0);
-      break;
-    }
-    case 'SHY':
-      set('ParamAngleX', side * 18); set('ParamAngleY', -12); set('ParamAngleZ', side * -5.5);
-      set('ParamEyeBallX', side * 0.7); set('ParamEyeBallY', -0.8); set('ParamEyeOpen', 0.72); set('ParamEyeSmile', 0.35 + m * 0.3);
-      set('ParamMouthForm', 0.48 + m * 0.49); set('ParamBrowY', 0.42); set('ParamBrowAngle', 0.4); set('ParamBrowForm', 0.4);
-      set('ParamBodyAngleX', side * 3); set('ParamBodyAngleZ', side * -2);
-      break;
-    case 'AWAY':
-      set('ParamAngleX', side * 30); set('ParamAngleY', -6); set('ParamAngleZ', side * 8);
-      set('ParamEyeBallX', side * 1); set('ParamEyeBallY', -0.15); set('ParamEyeOpen', 0.85); set('ParamEyeSmile', 0);
-      set('ParamMouthForm', -0.7); set('ParamBrowY', -0.2); set('ParamBrowAngle', -0.6); set('ParamBrowForm', -0.9);
-      set('ParamBodyAngleX', side * 8); set('ParamBodyAngleZ', side * 3);
-      break;
-    case 'CLOSED':
-      set('ParamAngleX', 0); set('ParamAngleY', 5); set('ParamAngleZ', 0);
-      set('ParamEyeBallX', 0); set('ParamEyeBallY', 0); set('ParamEyeOpen', 0); set('ParamEyeSmile', 0.2);
-      set('ParamMouthForm', 0.05); set('ParamBrowY', 0.3); set('ParamBrowAngle', 0.5); set('ParamBrowForm', 0.5);
-      set('ParamBodyAngleX', 0); set('ParamBodyAngleZ', 0);
-      break;
+  if (S.her === 'LOOK') {
+    S.glanceT -= dt;
+    if (S.glanceT < 0) S.glanceT = 2.5 + Math.random()*2.5;
   }
+  const glance = d > .55 && m > .6 && S.glanceT > 0 && S.glanceT < .6;
+  target(T, S.her, side, t, d, m, glance, S.phase === 'title');
+  if (S.ending === 'push') T.roll = side*.1;
   // 긴장은 모든 상태에 스며든다
   T.ParamBrowForm -= ten * 0.7; T.ParamMouthForm -= ten * 0.8; T.ParamBrowAngle -= ten * 0.5;
   T.ParamTere = clamp(m * 0.85 + d * 0.35 + (S.her === 'SHY' ? 0.2 : 0) + (S.her === 'CLOSED' ? 0.3 : 0));
@@ -369,6 +336,7 @@ function faceTargets(dt: number) {
     const handSide = K.hand === 'cheek' || K.hand === 'neck' ? -1 : K.hand === 'hair' ? 1 : 0;
     T.ParamEyeOpen = K.breathing > 0 ? 0.22 : K.flutter > 0 ? 0.28 : 0; T.ParamEyeSmile = 0.25 + tf * 0.3;
     T.ParamAngleZ = K.tiltVis;
+    T.roll = K.tiltVis * Math.PI/180 * .64;
     T.ParamAngleY = 3 + her * (3.5 + I * 2) - pl * 7 + (K.breathing > 0 ? -4 : 0) + tf * 3;
     T.ParamAngleX = K.tiltVis * .32 + Math.sin(t * .68) * I * 2 - handSide * tf * 2;
     T.ParamTere = 1; T.ParamBrowY = 0.35 + I * 0.4 + tf * 0.3; T.ParamBrowAngle = 0.6 + I * 0.2; T.ParamBrowForm = 0.5 + I * 0.3 - pl * 1.4;
@@ -407,13 +375,14 @@ function faceTargets(dt: number) {
   T.speech = voice.mouthOpen();
   T.lean = K.on ? K.angled : 0;
   const turning = S.her === 'AWAY' || S.ending === 'push';
-  for (const k of PARAMS) motion.move(k, T[k], dt, poseRate(k, turning, K.on));
+  studio?.pose(T,P);
+  follow(P, T, dt, turning, K.on);
   // 눈 깜빡임
   if (S.her === 'CLOSED') S.blinkT = Math.max(1.2, S.blinkT);
   else S.blinkT -= dt;
-  if (S.blinkT < 0) { S.blink = BLINK_TIME; S.blinkT = 2 + Math.random() * 3.5 - S.tension * 1.4; }
+  if (S.blinkT < 0) { S.blink = .16; S.blinkT = 2 + Math.random() * 3.5 - S.tension * 1.4; }
   S.blink = Math.max(0, S.blink - dt);
-  S.breathPh += dt * (1.54 + .14*Math.sin(t*.63) + S.tension * 1.75 + d * .95);
+  S.breathPh += dt * (1.6 + S.tension * 3.2 + d * 1.6);
 }
 function drawLips(g: PIXI.Graphics, w: number, open: number, pucker: number, color: number, a: number) {
   g.clear();
@@ -481,34 +450,13 @@ function updateMyLips(dt: number) {
   }
 }
 const pose: Record<string, number> = {};
-// 살아 있는 느낌: 서로 다른 주기의 사인을 섞은 부드러운 잡음 (반복이 잘 안 느껴짐)
-const drift = (t: number) => Math.sin(t) * .55 + Math.sin(t * 2.31 + 1.3) * .3 + Math.sin(t * 4.17 + 2.1) * .15;
-const idle = { sx: 0, sy: 0, next: 0.6 };
 function applyParams(dt: number) {
   if (!character) return;
-  const eye = clamp(P.ParamEyeOpen);
-  const v = (id: string, x: number) => { pose[id] = x; };
-  const br = Math.sin(S.breathPh);
-  // 대기 움직임: 고개 미세 흔들림 + 무게중심 이동 + 눈동자 미세 도약(사케이드)
-  const t = S.t, still = S.ending === 'push' ? 0 : K.on ? .5 : 1;
-  idle.next -= dt;
-  if (idle.next <= 0) { idle.next = .45 + Math.random() * 1.1; idle.sx = (Math.random() - .5) * .09; idle.sy = (Math.random() - .5) * .06; }
-  v('ParamAngleX', P.ParamAngleX + drift(t * .37) * 3.2 * still);
-  v('ParamAngleY', P.ParamAngleY + br * .75 - P.speech * 2.4 + drift(t * .29 + 3) * 2.2 * still);
-  v('ParamAngleZ', P.ParamAngleZ + drift(t * .23 + 7) * 2 * still);
-  v('ParamEyeBallX', P.ParamEyeBallX + idle.sx * still); v('ParamEyeBallY', P.ParamEyeBallY + idle.sy * still);
-  v('ParamEyeLOpen', eye * blinkOpen(S.blink, 'L')); v('ParamEyeROpen', eye * blinkOpen(S.blink, 'R')); v('ParamEyeLSmile', P.ParamEyeSmile); v('ParamEyeRSmile', P.ParamEyeSmile);
-  v('ParamTere', P.ParamTere); v('ParamTear', P.ParamTear);
-  v('ParamMouthForm', clamp(P.ParamMouthForm, -1, 1));
-  const talk = T.speech;
-  // 서린 입술: 그녀의 리듬(따라 할 신호) + 내 입술에 끌려 같이 열림
   const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.04 + (K.her * 0.5 + 0.5) * (0.28 + K.inten * 0.4) + (K.lip * 0.5 + 0.5) * 0.22 + K.touchFx * 0.12) : 0;
-  v('ParamMouthOpenY', Math.max(talk, kissMouth, !K.on && S.phase === 'play' && S.stage === 'forehead' && S.her !== 'CLOSED' ? .15 : 0));
-  for (const s of ['L', 'R']) { v(`ParamBrow${s}Y`, P.ParamBrowY + P.speech * .32); v(`ParamBrow${s}Angle`, P.ParamBrowAngle); v(`ParamBrow${s}Form`, clamp(P.ParamBrowForm, -1, 1)); }
-  v('ParamBodyAngleX', P.ParamBodyAngleX + Math.sin(S.t * 0.5) * 1.2 + drift(t * .17 + 11) * 2.5 * still); v('ParamBodyAngleZ', P.ParamBodyAngleZ + drift(t * .21 + 5) * 1.4 * still);
-  v('ParamBreath', 0.5 + 0.5 * br);
-  const over = (window as any).__pose; if (over) Object.assign(pose, over);   // 디버그: 자세 강제
-  character.apply(pose, dt);
+  const forehead = !K.on && S.phase === 'play' && S.stage === 'forehead' && S.her !== 'CLOSED';
+  playPose(P, S.t, S.breathPh, S.blink, Math.max(T.speech,kissMouth,forehead ? .15 : 0),pose);
+  const over = (window as any).__pose;
+  character.apply(over ? { ...pose, ...over } : pose, dt);
 }
 
 // ───────────────── 자막·선택지 UI ─────────────────
@@ -519,7 +467,7 @@ function say(who: string, text: string, ms = 0) {
   (el.querySelector('.who') as HTMLElement).textContent = who;
   (el.querySelector('.txt') as HTMLElement).textContent = text;
   el.classList.add('on');
-  if (who === '서린') { voice.speak(text, K.on || S.stage === 'forehead' || S.dist > 0.5); }
+  if (who === actor) { voice.speak(text, K.on || S.stage === 'forehead' || S.dist > 0.5); }
   clearTimeout(subTimer);
   const dur = ms || 1600 + text.length * 75;
   subTimer = setTimeout(() => el.classList.remove('on'), dur);
@@ -527,7 +475,7 @@ function say(who: string, text: string, ms = 0) {
 }
 let skipIntro = false;
 async function line(who: string, text: string, ms = 0) { if (skipIntro) return; const d = say(who, text, ms); await sleep(d + 250); }
-function react(list: string[], who = '서린', cd = 4) {
+function react(list: string[], who = actor, cd = 4) {
   if (S.lineCD > 0 || S.phase !== 'play') return;
   S.lineCD = cd; say(who, pick(list));
 }
@@ -580,9 +528,9 @@ sound.onBeat = () => {
 // ───────────────── 게임 로직 ─────────────────
 const L = {
   tense: ['어… 잠깐만요.', '조금만… 천천히요.', '너, 너무 가까워요…', '…잠깐, 숨 좀 쉬고요.'],
-  shy: ['……', '(서린이 수줍게 시선을 내린다)'],
-  close: ['심장 소리… 들릴 것 같아요.', '……', '(서린의 숨결이 가까워진다)'],
-  cold: ['바람이… 좀 차네요.', '…벌써 시간이 이렇게 됐네.', '(서린이 머리카락을 귀 뒤로 넘긴다)'],
+  shy: ['……', `(${actorSubject} 수줍게 시선을 내린다)`],
+  close: ['심장 소리… 들릴 것 같아요.', '……', `(${actor}의 숨결이 가까워진다)`],
+  cold: ['바람이… 좀 차네요.', '…벌써 시간이 이렇게 됐네.', `(${actorSubject} 머리카락을 귀 뒤로 넘긴다)`],
 };
 function vd() { return S.dist <= 0.66 ? S.dist / 0.66 * 0.88 : 0.88 + (S.dist - 0.66) / 0.34 * 0.12; }
 function nextHer() {
@@ -603,7 +551,7 @@ function step(dt: number) {
   if (S.herT > S.herDur) {
     if (S.her === 'CLOSED') { // 기회를 놓침
       S.mood -= 0.18; S.misses++; S.her = 'LOOK'; S.herT = 0; S.herDur = S.stage === 'forehead' ? 1e9 : 2; S.fhits = 0;
-      S.lineCD = 0; react(['…아, 하하. 아니에요.', '(서린이 눈을 뜨고 어색하게 웃는다)'], '서린', 3);
+      S.lineCD = 0; react(['…아, 하하. 아니에요.', `(${actorSubject} 눈을 뜨고 어색하게 웃는다)`], actor, 3);
     } else if (S.stage === 'forehead') { S.her = 'LOOK'; S.herT = 0; S.herDur = 1e9; }
     else nextHer();
   }
@@ -616,9 +564,9 @@ function step(dt: number) {
     if (her === 'LOOK' || her === 'CLOSED') {
       run.tongueN++; S.meong = 2.2; S.lineCD = 0;
       if (run.tongueN <= 2) { sound.giggle(); S.mood += 0.06; S.tension = Math.max(0, S.tension - 0.15); pieces.add(1); popReward('+1 ♥');
-        react(run.tongueN === 1 ? ['…메롱? (웃음)', '풉… 뭐예요, 그 얼굴.'] : ['(서린도 따라서 코를 찡긋한다)', '…진짜 못 말려. (웃음)'], '서린', 0); }
-      else if (run.tongueN <= 4) { sound.giggle(); react(['그만해요~ (웃음)', '…또요?'], '서린', 0); }
-      else { S.mood -= 0.05; react(['…장난 그만 치고요.', '(서린이 살짝 입을 삐죽인다)'], '서린', 0); }
+        react(run.tongueN === 1 ? ['…메롱? (웃음)', '풉… 뭐예요, 그 얼굴.'] : [`(${actor}도 따라서 코를 찡긋한다)`, '…진짜 못 말려. (웃음)'], actor, 0); }
+      else if (run.tongueN <= 4) { sound.giggle(); react(['그만해요~ (웃음)', '…또요?'], actor, 0); }
+      else { S.mood -= 0.05; react(['…장난 그만 치고요.', `(${actorSubject} 살짝 입을 삐죽인다)`], actor, 0); }
     }
   }
   // 거리는 목표값을 부드럽게 따라감
@@ -626,14 +574,14 @@ function step(dt: number) {
   S.tapCD = Math.max(0, S.tapCD - dt); S.rush = Math.max(0, S.rush - dt * 0.9);
   S.tension -= (her === 'AWAY' ? 0.16 : her === 'LOOK' ? 0.11 : 0.08) * dt;
   S.waitT += dt;
-  if (S.waitT > 4 && S.stage !== 'forehead' && !S.sig) { S.mood -= (her === 'LOOK' ? 0.022 : 0.01) * dt; if (S.waitT > 6) react(L.cold, '서린', 6); }
+  if (S.waitT > 4 && S.stage !== 'forehead' && !S.sig) { S.mood -= (her === 'LOOK' ? 0.022 : 0.01) * dt; if (S.waitT > 6) react(L.cold, actor, 6); }
   // ── 서린의 신호 ──
   if (S.sig) {
     S.sigT += dt;
     if (S.sigT >= S.sigDur) {
       if (S.sig === 'bite' && !S.sigTapped) {   // 기다려 주면 서린이 먼저 다가온다
         S.distT = Math.min(0.66, S.distT + 0.1); S.mood += 0.06; buzz(1); sound.sigh(0.35); pieces.add(1); popReward('+1 ♥');
-        S.lineCD = 0; react(['(서린이 먼저, 살짝 다가온다)', '(서린이 한 걸음 다가와 당신을 올려다본다)'], '', 3);
+        S.lineCD = 0; react([`(${actorSubject} 먼저, 살짝 다가온다)`, `(${actorSubject} 한 걸음 다가와 당신을 올려다본다)`], '', 3);
       }
       S.sig = ''; S.sigCD = 3 + Math.random() * 2.5;
     }
@@ -643,9 +591,9 @@ function step(dt: number) {
       const r = Math.random();
       S.sig = S.tension > 0.3 && r < 0.5 ? 'hair' : r < 0.45 ? 'lips' : r < 0.75 && S.mood > 0.45 ? 'bite' : 'hair';
       S.sigT = 0; S.sigTapped = false; S.sigPaid = false; S.lineCD = 0;
-      if (S.sig === 'lips') { S.sigDur = 1.8; say('', '(서린이 당신의 입술을 힐끗 본다)', 1700); }
-      if (S.sig === 'hair') { S.sigDur = 1.8; S.tension = Math.max(0, S.tension - 0.25); S.mood += 0.03; say('', '(서린이 머리카락을 귀 뒤로 넘긴다)', 1700); }
-      if (S.sig === 'bite') { S.sigDur = 2.4; say('', '(서린이 입술을 살짝 깨문다…)', 2200); }
+      if (S.sig === 'lips') { S.sigDur = 1.8; say('', `(${actorSubject} 당신의 입술을 힐끗 본다)`, 1700); }
+      if (S.sig === 'hair') { S.sigDur = 1.8; S.tension = Math.max(0, S.tension - 0.25); S.mood += 0.03; say('', `(${actorSubject} 머리카락을 귀 뒤로 넘긴다)`, 1700); }
+      if (S.sig === 'bite') { S.sigDur = 2.4; say('', `(${actorSubject} 입술을 살짝 깨문다…)`, 2200); }
       S.herT = 0; S.herDur = Math.max(S.herDur, S.sigDur + 0.6);   // 신호 중에는 시선 유지
     }
   }
@@ -658,9 +606,9 @@ function step(dt: number) {
   S.mood = clamp(S.mood); S.tension = clamp(S.tension, 0, 1.05);
   S.peak = Math.max(S.peak, S.tension);
   // 반응
-  if (S.tension > 0.55 && (her === 'LOOK' || her === 'SHY')) { S.her = 'AWAY'; S.herT = 0; S.herDur = 1.6; S.side = Math.random() < 0.5 ? -1 : 1; S.lineCD = 0; react(L.tense, '서린', 3); }
-  else if (S.tension > 0.32 && S.t - S.lastTensionLine > 5 && S.streak >= 3) { S.lastTensionLine = S.t; S.lineCD = 0; react(L.tense, '서린', 3); }
-  if (her === 'LOOK' && S.dist > 0.5 && S.mood > 0.6 && S.stage !== 'forehead' && !S.sig) react(L.close, S.lineCD > 0 ? '서린' : pick(['서린', '']), 7);
+  if (S.tension > 0.55 && (her === 'LOOK' || her === 'SHY')) { S.her = 'AWAY'; S.herT = 0; S.herDur = 1.6; S.side = Math.random() < 0.5 ? -1 : 1; S.lineCD = 0; react(L.tense, actor, 3); }
+  else if (S.tension > 0.32 && S.t - S.lastTensionLine > 5 && S.streak >= 3) { S.lastTensionLine = S.t; S.lineCD = 0; react(L.tense, actor, 3); }
+  if (her === 'LOOK' && S.dist > 0.5 && S.mood > 0.6 && S.stage !== 'forehead' && !S.sig) react(L.close, S.lineCD > 0 ? actor : pick([actor, '']), 7);
   // 두 번째 선택지
   if (!S.choice2 && S.dist >= 0.42) { S.choice2 = true; choice2(); }
   // 결말
@@ -681,7 +629,7 @@ function tapStep() {
   const her = S.her;
   S.taps++;
   // 서린이 입술을 깨물며 망설일 때 다가가면 멈칫
-  if (S.sig === 'bite') { S.sigTapped = true; S.sig = ''; S.sigCD = 3; S.tension += 0.08; S.distT = Math.max(0, S.distT - 0.02); S.lineCD = 0; react(['앗…', '(서린이 멈칫한다)'], '서린', 2); return; }
+  if (S.sig === 'bite') { S.sigTapped = true; S.sig = ''; S.sigCD = 3; S.tension += 0.08; S.distT = Math.max(0, S.distT - 0.02); S.lineCD = 0; react(['앗…', `(${actorSubject} 멈칫한다)`], actor, 2); return; }
   // 이마 맞대기: 박자에 맞춰 세 번 → 눈을 감으면 마지막 톡
   if (S.stage === 'forehead') {
     if (her === 'CLOSED') {
@@ -693,14 +641,14 @@ function tapStep() {
     if (grade) {
       S.fhits++; S.good++; if (grade === 2) S.perfect++; S.stepFx = 1; buzz(1); sound.breathe(false, 0.35, true, 0.3);
       S.distT = Math.min(0.78, S.distT + 0.04);
-      if (S.fhits >= 3) { S.her = 'CLOSED'; S.herT = 0; S.herDur = 3.6; S.lineCD = 0; say('', '(서린이 살며시 눈을 감는다)', 2400); sound.chime('soft'); }
+      if (S.fhits >= 3) { S.her = 'CLOSED'; S.herT = 0; S.herDur = 3.6; S.lineCD = 0; say('', `(${actorSubject} 살며시 눈을 감는다)`, 2400); sound.chime('soft'); }
     } else {
       S.fhits = 0; S.tension += 0.08; S.distT = Math.max(0.62, S.distT - 0.04); S.lineCD = 0;
-      react(['(서린이 작게 웃으며 눈을 뜬다)', '…떨려요. (웃음)'], '서린', 2); buzz(0);
+      react([`(${actorSubject} 작게 웃으며 눈을 뜬다)`, '…떨려요. (웃음)'], actor, 2); buzz(0);
     }
     return;
   }
-  if (her === 'AWAY') { S.tension += 0.22; S.shake = 0.3; S.lineCD = 0; react(L.tense, '서린', 2); return; }
+  if (her === 'AWAY') { S.tension += 0.22; S.shake = 0.3; S.lineCD = 0; react(L.tense, actor, 2); return; }
   if (!grade) { S.tension += 0.1; S.shake = 0.15; buzz(0); popReward('엇박…'); return; }   // 박자를 놓치면 움찔
   let amt = (grade === 2 ? 0.085 : 0.06) * (1 - S.dist * 0.25);
   if (her === 'SHY') { S.tension += 0.14; amt *= 0.4; }
@@ -710,7 +658,7 @@ function tapStep() {
   S.rush += 1;
   S.streak = id === S.lastStepBeat + 1 ? S.streak + 1 : 1;
   S.lastStepBeat = id;
-  if (S.streak >= 4) { S.tension += 0.15 * (S.streak - 3); S.shake = 0.2; if (S.streak === 4) { S.lineCD = 0; react(['조, 조금만 천천히요…', '(서린이 숨을 멈칫한다)'], '서린', 2); } }   // 쉬지 않고 계속 다가감
+  if (S.streak >= 4) { S.tension += 0.15 * (S.streak - 3); S.shake = 0.2; if (S.streak === 4) { S.lineCD = 0; react(['조, 조금만 천천히요…', `(${actorSubject} 숨을 멈칫한다)`], actor, 2); } }   // 쉬지 않고 계속 다가감
   S.good++; if (grade === 2) { S.perfect++; S.mood += 0.01; }
   S.distT = Math.min(0.66, S.distT + amt); S.stepFx = 1;
   buzz(grade === 2 ? 1 : 0);
@@ -730,7 +678,7 @@ function startKiss() {
   K.evQ = ['tilt', pick(CH.surprises), Math.random() < 0.5 ? 'peek' : 'tease'];
   $('hud').classList.remove('on'); $('khud').classList.add('on'); $('kissui').classList.add('on');
   ($('kguide') as HTMLElement).style.opacity = '1';
-  $('kguide').innerHTML = (cam.enabled ? '서린의 입술을 따라 천천히 열고 닫아 보세요' : '서린의 입술을 따라 화면을 위아래로 드래그하세요') + '<br>서린의 볼·머리·목·허리를 직접 터치해 보세요';
+  $('kguide').innerHTML = (cam.enabled ? `${actor}의 입술을 따라 천천히 열고 닫아 보세요` : `${actor}의 입술을 따라 화면을 위아래로 드래그하세요`) + `<br>${actor}의 볼·머리·목·허리를 직접 터치해 보세요`;
   (['cheek', 'hair', 'neck', 'waist'] as const).forEach((loc, i) => setTimeout(() => { if (!K.on || !model) return; const c = HV[loc], pt = touchFrame(loc).toGlobal(new PIXI.Point(face.x + c.pos[0] * face.h, face.y + c.pos[1] * face.h)); ring(pt.x, pt.y, face.h * model.scale.y * 0.18); }, 2600 + i * 350));
   sound.smack(0.15, 1.3); sound.chime('soft'); buzz(2); setTimeout(() => sound.sigh(0.5), 700);
   const t0 = performance.now();
@@ -746,7 +694,7 @@ function setHand(h: Hand, side = 0) {
   if (K.bond + 0.001 < H.need) {
     K.comfort -= 0.15; K.pull = 1; if (btn) { btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); }
     showHand(h, true, side); if (K.hand) document.querySelector(`#hands [data-h="${K.hand}"]`)?.classList.add('on');
-    S.lineCD = 0; say('서린', pick(H.early), 1800); sound.breathe(true, 0.6, true, 0.4);
+    S.lineCD = 0; say(actor, pick(H.early), 1800); sound.breathe(true, 0.6, true, 0.4);
     return;
   }
   document.querySelectorAll('#hands button').forEach(b => b.classList.remove('on'));
@@ -810,17 +758,17 @@ function evStart(type: Ev['type'], skey = '') {
   K.ev = { type, t: 0, dur: type === 'peek' ? 2 : type === 'tease' ? 3.2 : 99, dir, acc: 0, done: false, d0: cam.dist, dx: 0 };
   S.lineCD = 0;
   if (type === 'peek') {
-    say('', '(서린이 살짝… 실눈을 뜬다)', 1700);
+    say('', `(${actorSubject} 살짝… 실눈을 뜬다)`, 1700);
     if (!cam.face) quickChoice(['😌 눈 감기'], 1700).then(i => { if (i === 0 && K.ev?.type === 'peek') K.ev.acc = 99; });
   }
   if (type === 'tilt') {
     // 서린이 고개를 기울인 반대쪽으로 맞춰 기울이기 · 4박자 콤보
     $('kguide').style.opacity = '0';
-    say('', '(서린이 고개를 기울인다…)', 1700);
+    say('', `(${actorSubject} 고개를 기울인다…)`, 1700);
     K.combo = 0; const e = K.ev!; e.acc = 0; e.dx = 0; e.d0 = 0; e.h = 0; e.w = 0; e.tracking = cam.face; e.key = cam.face ? 'wait' : '';
     tiltCue(-dir, 0);
   }
-  if (type === 'tease') { say('', '(서린이 장난스럽게 입술을 살짝 뗀다… 기다려 볼까?)', 2000); sound.giggle(); }
+  if (type === 'tease') { say('', `(${actorSubject} 장난스럽게 입술을 살짝 뗀다… 기다려 볼까?)`, 2000); sound.giggle(); }
   if (type === 'surprise') {
     const key = skey && SURPRISES[skey] ? skey : pick(CH.surprises);
     K.ev.key = key;
@@ -878,7 +826,7 @@ function evStep(dt: number) {
     if (K.angled && !wasAngled && K.angleCD <= 0 && K.breathing <= 0) {
       K.angleCD = 10; K.touchFx = Math.max(K.touchFx, 0.7); buzz(0); sound.sigh(0.4);
       pieces.add(1); popReward('각도 +1 ♥');
-      if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(고개가 엇갈리며, 입술이 더 깊이 맞닿는다)', '(서린도 고개를 기울여 당신을 맞이한다)']), 1800); }
+      if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(고개가 엇갈리며, 입술이 더 깊이 맞닿는다)', `(${actor}도 고개를 기울여 당신을 맞이한다)`]), 1800); }
     }
     if (K.breathing > 0 || K.bond > 0.92 || K.t < 4) return;
     K.evT -= dt;
@@ -889,8 +837,8 @@ function evStep(dt: number) {
   if (e.type === 'peek' && !e.done) {
     if (cam.face && cam.eyes > 0.5) e.acc += dt;
     if (e.acc > 0.9 || e.t > 1.7) {
-      if (e.acc > 0.9) { K.bond = clamp(K.bond + 0.06); K.pulse = 1; S.lineCD = 3; say('', '(서린이 작게 웃고, 다시 눈을 감는다)', 2000); award('peek_ok'); pieces.add(2); popReward('+2 ♥'); }
-      else { K.comfort = clamp(K.comfort - 0.04); sound.giggle(); S.lineCD = 3; say('서린', pick(['…눈 감아요! (웃음)', '앗… 보고 있었어요?', '…왜 눈 뜨고 있어요.']), 2200); award('peek_fail'); K.flutter = 0.6; }
+      if (e.acc > 0.9) { K.bond = clamp(K.bond + 0.06); K.pulse = 1; S.lineCD = 3; say('', `(${actorSubject} 작게 웃고, 다시 눈을 감는다)`, 2000); award('peek_ok'); pieces.add(2); popReward('+2 ♥'); }
+      else { K.comfort = clamp(K.comfort - 0.04); sound.giggle(); S.lineCD = 3; say(actor, pick(['…눈 감아요! (웃음)', '앗… 보고 있었어요?', '…왜 눈 뜨고 있어요.']), 2200); award('peek_fail'); K.flutter = 0.6; }
       evEnd(1.4);
     }
   }
@@ -921,14 +869,14 @@ function evStep(dt: number) {
       } else if (bump) {
         K.combo = 0; sound.bump(); setTimeout(() => sound.giggle(), 250); S.shake = 0.6; buzz(2); K.bumpT = 1;
         K.bond = clamp(K.bond - 0.02); K.comfort = clamp(K.comfort + 0.03);
-        S.lineCD = 0; say('서린', pick(['풉… 코 부딪혔어요. (웃음)', '아야… (웃음) 반대예요, 반대.', '(둘 다 웃음이 터진다)']), 1600); award('bump');
+        S.lineCD = 0; say(actor, pick(['풉… 코 부딪혔어요. (웃음)', '아야… (웃음) 반대예요, 반대.', '(둘 다 웃음이 터진다)']), 1600); award('bump');
       } else { K.combo = 0; sound.bump(); S.lineCD = 0; say('', '(코끝이 살짝 스친다)', 1100); }
       e.dx++; e.d0 = 0; e.h = 0; e.w = 0; e.key = 'hold';
       $('tiltcue').classList.remove('on');
       if (e.dx >= TILT_N) {
-        if (e.acc >= TILT_N) { sound.smack(0.3, 1.4); K.bond = clamp(K.bond + 0.05); heartsBurst(16); buzz(1); pieces.add(5); popReward('퍼펙트! +5 ♥'); S.lineCD = 3; say('', '(완벽하게 포개진 입술… 서린이 작게 숨을 내쉰다)', 2200); award('tilt_ok'); }
-        else if (e.acc >= 2) { S.lineCD = 3; say('서린', '(웃음) …점점 잘하네요.', 1600); }
-        else { S.lineCD = 3; say('서린', '(웃음) 우리 코가 자꾸 만나요.', 1600); }
+        if (e.acc >= TILT_N) { sound.smack(0.3, 1.4); K.bond = clamp(K.bond + 0.05); heartsBurst(16); buzz(1); pieces.add(5); popReward('퍼펙트! +5 ♥'); S.lineCD = 3; say('', `(완벽하게 포개진 입술… ${actorSubject} 작게 숨을 내쉰다)`, 2200); award('tilt_ok'); }
+        else if (e.acc >= 2) { S.lineCD = 3; say(actor, '(웃음) …점점 잘하네요.', 1600); }
+        else { S.lineCD = 3; say(actor, '(웃음) 우리 코가 자꾸 만나요.', 1600); }
         evEnd(1.4);
       }
     }
@@ -937,8 +885,8 @@ function evStep(dt: number) {
     K.away = e.t < 2.2 ? Math.min(1, K.away + dt * 3) : Math.max(0, K.away - dt * 4);
     if (!e.done) {
       if (e.t > 0.7 && ((cam.face && e.d0 && cam.dist < e.d0 - 0.035) || K.lipV > 1.6)) e.dx += dt; else e.dx = Math.max(0, e.dx - dt);
-      if (e.dx > 0.4) { e.acc = -1; K.comfort = clamp(K.comfort - 0.06); sound.giggle(); S.lineCD = 3; say('서린', pick(['급하긴… (웃음)', '어딜요~', '조금만 기다려요.']), 2000); evEnd(1.5); }
-      else if (e.t > 2.2) { sound.smack(0.3, 1.4); K.pulse = 1; buzz(1); K.bond = clamp(K.bond + 0.07); S.lineCD = 3; say('', '(쪽. 서린이 먼저 다시 입을 맞춘다)', 2000); award('tease'); pieces.add(2); popReward('+2 ♥'); heartsBurst(8); evEnd(1.2); }
+      if (e.dx > 0.4) { e.acc = -1; K.comfort = clamp(K.comfort - 0.06); sound.giggle(); S.lineCD = 3; say(actor, pick(['급하긴… (웃음)', '어딜요~', '조금만 기다려요.']), 2000); evEnd(1.5); }
+      else if (e.t > 2.2) { sound.smack(0.3, 1.4); K.pulse = 1; buzz(1); K.bond = clamp(K.bond + 0.07); S.lineCD = 3; say('', `(쪽. ${actorSubject} 먼저 다시 입을 맞춘다)`, 2000); award('tease'); pieces.add(2); popReward('+2 ♥'); heartsBurst(8); evEnd(1.2); }
     }
   }
   if (e.t >= e.dur) { K.ev = null; K.evT = 10 + Math.random() * 3; }
@@ -976,7 +924,7 @@ function kissStep(dt: number) {
   let dc = 0.025;
   if (K.inten > ready + 0.12) {
     dc -= 0.32 * (K.inten - ready); K.pull = Math.min(1, K.pull + dt * 2.5);
-    if (S.lineCD <= 0) { S.lineCD = 4; say('서린', pick(['…천천히요.', '음… 잠깐만요.', '조금만… 부드럽게.']), 1800); }
+    if (S.lineCD <= 0) { S.lineCD = 4; say(actor, pick(['…천천히요.', '음… 잠깐만요.', '조금만… 부드럽게.']), 1800); }
   } else K.pull = Math.max(0, K.pull - dt * 1.2);
   if (K.syncAvg < 0.6 && K.t > 4 && !paused && !K.ev) dc -= 0.05;
   // 숨 고르기 신호: 이때는 멈춰야 한다
@@ -986,15 +934,15 @@ function kissStep(dt: number) {
     if (K.lipV > (cam.face ? 1.6 : 1.2) || K.deep) { dc -= 0.4; K.breathBad = true; K.pull = Math.min(1, K.pull + dt * 2); }
     if (K.breathing <= 0) {
       sound.breathe(true, 0.35 + K.inten * 0.4, true, 0.7);
-      if (!K.breathBad) { K.bond += 0.04; if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(다시 입술이 포개진다)', '(서린이 작게 웃고는 다시 다가온다)']), 1800); } }
-      else if (S.lineCD <= 0) { S.lineCD = 3; say('서린', '…숨 좀 쉬게 해 줘요.', 1800); }
+      if (!K.breathBad) { K.bond += 0.04; if (S.lineCD <= 0) { S.lineCD = 3; say('', pick(['(다시 입술이 포개진다)', `(${actorSubject} 작게 웃고는 다시 다가온다)`]), 1800); } }
+      else if (S.lineCD <= 0) { S.lineCD = 3; say(actor, '…숨 좀 쉬게 해 줘요.', 1800); }
     }
   } else {
     K.breathT -= dt * (0.6 + K.inten);
     if (K.breathT <= 0 && K.bond > 0.18) {
       K.breathing = 1.8; K.breathBad = false; K.breathT = 7 + Math.random() * 4;
       sound.breathe(false, 0.45 + K.inten * 0.45, true, 0.8);
-      S.lineCD = 0; say('', '(서린이 살짝 입술을 떼고 숨을 고른다)', 1800);
+      S.lineCD = 0; say('', `(${actorSubject} 살짝 입술을 떼고 숨을 고른다)`, 1800);
     }
   }
   // 여운 게이지
@@ -1039,21 +987,21 @@ async function kissFinish(ok: boolean) {
     await line('', '……');
     // 미소로 답하기
     S.smileWin = true;
-    say('', '(서린이 눈을 뜨고, 수줍게 웃는다)', 3600);
+    say('', `(${actorSubject} 눈을 뜨고, 수줍게 웃는다)`, 3600);
     const smiled = await waitSmile(3600);
     S.awaitingSmile = false;
     if (smiled) {
       (S as any).smiled = true; sound.giggle(); heartsBurst(14); buzz(1); award('smile');
-      await line('서린', '…왜 웃어요. 저까지 웃기잖아요.', 2400);
+      await line(actor, '…왜 웃어요. 저까지 웃기잖아요.', 2400);
     }
     S.smileWin = false;
-    await line('서린', K.minComfort > 0.6 ? CH.bye : '…심장 터지는 줄 알았어요.', 2400);
+    await line(actor, K.minComfort > 0.6 ? CH.bye : '…심장 터지는 줄 알았어요.', 2400);
     (S as any).unlockedNext = progress.unlock(CH.id + 1);
   } else {
     award('rushed');
     S.her = 'SHY'; sound.breathe(true, 0.8, true, 0.5);
-    await line('서린', '…미안해요. 조금만, 천천히 하고 싶어요.', 2600);
-    await line('', '서린이 살며시 몸을 뗀다. 그래도 손은 놓지 않았다.', 2600);
+    await line(actor, '…미안해요. 조금만, 천천히 하고 싶어요.', 2600);
+    await line('', `${actorSubject} 살며시 몸을 뗀다. 그래도 손은 놓지 않았다.`, 2600);
   }
   result();
 }
@@ -1086,7 +1034,7 @@ async function intro() {
   const sk = $('skip') as HTMLButtonElement; sk.hidden = !seen;
   await sleep(600);
   for (const l of CH.intro) await line('', l, 2600);
-  await line('서린', CH.hello);
+  await line(actor, CH.hello);
   sk.hidden = true;
   S.phase = 'choice';
   const c = await choices(CH.c1.map(o => o.label));
@@ -1100,14 +1048,14 @@ async function intro() {
 }
 async function choice2() {
   S.phase = 'choice'; S.holding = false; S.her = 'LOOK'; S.herT = 0;
-  await line('서린', CH.q2);
+  await line(actor, CH.q2);
   const c = await choices(CH.c2.map(o => o.label));
   const o = CH.c2[c];
   if (c === 0) { S.mood += o.mood || 0; sound.chime('ok'); await line(o.who, o.line); }
   if (c === 1) { S.mood += o.mood || 0; await line(o.who, o.line); }
   if (c === 2) {
     if (S.mood > 0.55) { S.mood += o.mood || 0; sound.chime('ok'); await line(o.who, o.line); }
-    else { S.tension += 0.3; await line('서린', '어… 조금 부담스러워요.'); }
+    else { S.tension += 0.3; await line(actor, '어… 조금 부담스러워요.'); }
   }
   S.mood = clamp(S.mood);
   if (S.phase === 'choice') { S.phase = 'play'; S.herT = 0; S.herDur = 2.4; }
@@ -1138,22 +1086,22 @@ async function endKiss() {
   await sleep(3200);
   S.her = 'LOOK';
   await line('', '……');
-  await line('서린', '…다음에도, 또 만나요.', 2400);
+  await line(actor, '…다음에도, 또 만나요.', 2400);
   result();
 }
 async function endPush() {
   if (!endBase('push')) return;
   S.side = Math.random() < 0.5 ? -1 : 1; S.her = 'AWAY'; S.shake = 1;
-  say('서린', '잠깐만요!', 1400);
+  say(actor, '잠깐만요!', 1400);
   sound.push();
   await sleep(500);
   const t0 = performance.now();
   const anim = () => { const k = (performance.now() - t0) / 1500; S.leave = Math.min(1, k * k) * S.side; if (k < 1) requestAnimationFrame(anim); };
   anim();
   await sleep(900);
-  await line('', '서린이 당신을 밀어내고 뒷걸음질 친다.', 2400);
+  await line('', `${actorSubject} 당신을 밀어내고 뒷걸음질 친다.`, 2400);
   award('push');
-  await line('서린', '…미안해요. 오늘은 먼저 갈게요.', 2400);
+  await line(actor, '…미안해요. 오늘은 먼저 갈게요.', 2400);
   result();
 }
 async function endCold() {
@@ -1161,7 +1109,7 @@ async function endCold() {
   sound.chime('cold');
   S.her = 'SHY';
   award('cold');
-  await line('서린', '…시간이 늦었네요. 슬슬 들어갈까요?', 2600);
+  await line(actor, '…시간이 늦었네요. 슬슬 들어갈까요?', 2600);
   await line('', '분위기는 그렇게, 조용히 식어 버렸다.', 2400);
   result();
 }
@@ -1201,9 +1149,10 @@ function result() {
   $('result').classList.add('on');
 }
 function reset() {
-  motion.reset(restPose);
+  Object.assign(P,restPose);
+  Object.assign(T,restPose);
   Object.assign(S, { distT: 0, taps: 0, good: 0, perfect: 0, rush: 0, streak: 0, lastStepBeat: -1, tapCD: 0, stepFx: 0, sig: '', sigT: 0, sigDur: 0, sigCD: 4, sigTapped: false, sigPaid: false, stage: '', fhits: 0 });
-  Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, blinkT: 2, blink: 0, glanceT: 1.2, focusX: 0, focusY: 0, moodShown: 0.42 });
+  Object.assign(S, { dist: 0, mood: 0.42, tension: 0, holding: false, holdTime: 0, her: 'LOOK', herT: 0, herDur: 2.5, side: 1, waitT: 0, peak: 0, playT: 0, choice2: false, lineCD: 0, misses: 0, ending: '', shake: 0, leave: 0, blinkT: 2, blink: 0, glanceT: 1.2, moodShown: 0.42 });
   qCancel?.(); $('tiltcue').classList.remove('on'); run.cards = []; run.pieces = 0; run.tongueN = 0; run.tongueCD = 0; S.meong = 0; newCards.clear(); S.smileWin = false; S.awaitingSmile = false; (S as any).smiled = false; (S as any).unlockedNext = false;
   Object.assign(S, { camHold: false, touchHold: false, startleCD: 0 }); if (cam.error) cam.error = '';
   voice.stop(); flash.alpha = 0; hearts.removeChildren(); K = K0(); hv.loc = ''; handSpr.alpha = 0; S.kb = 0; (S as any).kissOk = undefined; (S as any).kissSync = 0;
@@ -1383,7 +1332,7 @@ $('albumbtn').addEventListener('click', () => { buildAlbum(); $('title').classLi
 $('aclose').addEventListener('click', () => { $('album').classList.remove('on'); buildTitle(); $('title').classList.add('on'); });
 $('mute').addEventListener('click', () => { sound.start(); sound.setMuted(!sound.muted); voice.muted = sound.muted; if (sound.muted) voice.stop(); $('mute').textContent = sound.muted ? '×' : '♪'; });
 const voiceBtn = $('voicetog') as HTMLButtonElement;
-const voiceLabel = () => { voiceBtn.textContent = voice.enabled ? '🔈 서린 목소리: 켜짐' : '🔈 서린 목소리: 꺼짐'; voiceBtn.setAttribute('aria-pressed', String(voice.enabled)); };
+const voiceLabel = () => { voiceBtn.textContent = voice.enabled ? `🔈 ${actor} 목소리: 켜짐` : `🔈 ${actor} 목소리: 꺼짐`; voiceBtn.setAttribute('aria-pressed', String(voice.enabled)); };
 voiceLabel(); voice.init();
 voiceBtn.addEventListener('click', () => { voice.setEnabled(!voice.enabled); voiceLabel(); if (voice.enabled) voice.speak('…오늘, 진짜 즐거웠어요.'); });
 
@@ -1391,6 +1340,14 @@ voiceBtn.addEventListener('click', () => { voice.setEnabled(!voice.enabled); voi
 app.ticker.add(() => {
   const dt = Math.min(0.05, app.ticker.deltaMS / 1000) * ((window as any).__ts || 1);
   S.t += dt;
+  if(studio){
+    studio.update(dt);
+    weather(dt);
+    faceTargets(dt);
+    applyParams(dt);
+    camera(dt);
+    return;
+  }
   cam.tick();
   const camWant = cam.enabled && !cam.error && (S.phase === 'play' || S.phase === 'choice' || S.phase === 'kiss' || S.awaitingSmile);
   if (!cam.trialing && !cam.starting && !cam.stopping) {
@@ -1420,7 +1377,11 @@ app.ticker.add(() => {
     $('loading').remove();
     S.phase = 'title';
     setChapter(Math.min(progress.unlocked, CHAPTERS.length) - 1); buildTitle();
-    $('title').classList.add('on');
+    if (new URLSearchParams(location.search).get('studio')==='1' ||
+        (review && !new URLSearchParams(location.search).has('game'))) {
+      Object.assign(S,{phase:'choice',dist:.36,mood:.54,blinkT:2});
+      studio=createStudio(S,actor);
+    } else $('title').classList.add('on');
   } catch (e) {
     console.error(e);
     $('loading').textContent = '모델을 불러오지 못했습니다: ' + e;
