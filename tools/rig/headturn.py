@@ -4,7 +4,7 @@
 #
 # characters/<name>/map.json (from fitmap.py) must sit next to landmarks.json.
 #
-# The profile gives, for every facial landmark, how far it travels (in eye spans) at AngleX/AngleY = +-30.
+# The profile gives (optionally per direction, see xLeft/xRight), for every facial landmark, how far it travels (in eye spans) at AngleX/AngleY = +-30.
 # Those anchors are blended into a smooth displacement field over the head. The broad part of the field
 # goes into the "Head XY" warp (it moves hair, face and accessories alike); the fine remainder goes into
 # "Face Turn", which only carries the face layers. Corner keyforms (both angles at once) are the sum.
@@ -23,7 +23,8 @@ def anchors(lm, prof, direction):
     P, V = [], []
     axis, s = direction
     if axis == 'x':
-        pr = prof['x']; near = 'L' if s > 0 else 'R'
+        # Optional per-direction tweaks: "xLeft" (turning to screen left) / "xRight" override keys of "x".
+        pr = dict(prof['x']); pr.update(prof.get('xRight' if s > 0 else 'xLeft', {})); near = 'L' if s > 0 else 'R'
         role = lambda side: 'near' if side == near else 'far'
         val = lambda v: (s * v, 0.0)
     else:

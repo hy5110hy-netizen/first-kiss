@@ -101,5 +101,34 @@
     "hairline": 0.28,
     "crown": 0.1,
     "hairEdge": 0.09
+  },
+  "xLeft": {
+    "_doc": "Turning to screen left shows the whole screen-right cheek (not covered by the fringe), so that side is slimmed: its outline travels a little further than the features and the chin.",
+    "outline": {
+      "near": [
+        0.28,
+        0.29,
+        0.31,
+        0.32,
+        0.31,
+        0.28
+      ],
+      "far": [
+        0.13,
+        0.14,
+        0.15,
+        0.16,
+        0.17,
+        0.2
+      ]
+    },
+    "chin": 0.22,
+    "eye": {
+      "near": 0.24,
+      "far": 0.22,
+      "nearW": 0.96,
+      "farW": 0.92
+    },
+    "cheek": 0.22
   }
 }
