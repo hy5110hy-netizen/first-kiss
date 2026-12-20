@@ -17,6 +17,11 @@ test('Character profiles, model-relative assets and subject particle',()=>{
   assert.throws(()=>selectPortrait('missing'));
   assert.ok(readFileSync('public/'+profile.model).length>0);
   assert.equal(mapPose({id:'other',name:'하루',model:'model.json'},{ParamAngleX:16,ParamEyeBallX:.8},{}).ParamEyeBallX,.8);
+  // Seorin's gaze follows the head turn, never past the keyform range
+  const g=mapPose(profile,{ParamAngleX:30,ParamEyeBallX:0},{}).ParamEyeBallX;
+  assert.ok(g>0.3 && g<=1);
+  assert.equal(mapPose(profile,{ParamAngleX:30,ParamEyeBallX:1},{}).ParamEyeBallX,1);
+  assert.ok(mapPose(profile,{ParamAngleX:-30},{}).ParamEyeBallX<-0.3);
 });
 
 test('Acting reference, blink and gaze lead at 30/60/120fps',()=>{

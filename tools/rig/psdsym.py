@@ -123,15 +123,27 @@ def jaw(s):
     side = np.where(x < 0, -1, 1); d = np.abs(x)
     e = np.where(side < 0, edge(y, -1), edge(y, 1)); a = np.where(side < 0, protect(y, -1), protect(y, 1))
     ramp = smooth((d - a) / np.maximum(e - a, 12))
-    s_ = inner + (1 - inner) * np.where(d <= e, ramp, 1 - smooth((d - e) / 70))
-    s_ = np.where(d <= e, s_, np.minimum(s_, 1 - smooth((d - e) / 70)))
-    s_ = s_ * fixed_weight(s[..., 0], y)
+    # Moving outward (screen-left side): painted hair beyond the outline fades out and hair-cut layer edges stay.
+    # Moving inward (screen-right side): the thin hair wedge between the jaw and the layer's cut edge moves
+    # with the jaw as one piece; squeezing it between a moving outline and a fixed edge makes it ripple.
+    inward = side * np.sign(shift) > 0
+    beyond = np.where(inward, 1.0, 1 - smooth((d - e) / 70))
+    s_ = inner + (1 - inner) * np.where(d <= e, ramp, beyond)
+    s_ = np.where((d <= e) | inward, s_, np.minimum(s_, beyond))
+    s_ = s_ * np.where(inward, 1.0, fixed_weight(s[..., 0], y))
     return np.stack([-c * s_, 0 * c], -1)
 
 
 def neck(s):
-    y = s[..., 1]; c = shift * (1 - smooth((y - chin) / 110))
-    return np.stack([-c, 0 * c], -1)
+    # Only the part under the chin follows it (the chin shadow); the neck's edge on the side where the
+    # outline moves inward stays, so the skin behind the jaw keeps covering the background there.
+    x, y = s[..., 0] - ax, s[..., 1]
+    c = shift * (1 - smooth((y - chin) / 110))
+    w = np.where(x * np.sign(shift) > 0, 1 - smooth((np.abs(x) - 30) / 50), 1.0)
+    # behind the jaw on that side, stretch the neck's upper edge outward so it fills the gap the face leaves
+    grow = (abs(shift) + 6) * smooth((y - 420) / 30) * (1 - smooth((y - 540) / 70))
+    g = np.where(x * np.sign(shift) > 0, grow * smooth((np.abs(x) - 50) / 60), 0.0)
+    return np.stack([-c * w + np.sign(shift) * g, 0 * c], -1)
 
 
 ds = np.arange(20, 150, 1.0); ba = L['Brows'][:, :, 3]
@@ -165,7 +177,23 @@ def sample(img, pts):
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float64); art = np.stack([xx, yy], -1)
 out = {}
 scr = apply_h(HEAD, art)
-out['Face'] = sample(canvas('Face'), apply_h(np.linalg.inv(HEAD), scr - jaw(scr)))
+# On the side where the outline moves inward, split the Face layer at the raw outline (+ the ink line):
+# the face moves, the hair painted beyond it stays, and the gap shows the Neck layer underneath.
+side_in = 1 if shift > 0 else -1
+ry = np.array([y for y in rk if 440 <= y <= chin + 5])
+raw = np.array([rows[y][1] if side_in > 0 else -rows[y][0] for y in ry], float)
+raw = np.array([np.median(raw[max(0, i - 4):i + 5]) for i in range(len(raw))])
+def outline(y): return np.interp(y, ry, raw)
+face_img = canvas('Face')
+beyond = (side_in * (scr[..., 0] - ax) > outline(scr[..., 1]) + 3) & (scr[..., 1] >= 440) & (scr[..., 1] <= chin + 5)
+inner_img = face_img.copy(); inner_img[beyond] = 0
+wedge = face_img.copy(); wedge[~beyond] = 0
+moved_face = sample(inner_img, apply_h(np.linalg.inv(HEAD), scr - jaw(scr)))
+a_f = moved_face[..., 3:4] / 255.0; a_w = wedge[..., 3:4] / 255.0
+a_o = a_f + a_w * (1 - a_f)
+rgb = (moved_face[..., :3] * a_f + wedge[..., :3] * a_w * (1 - a_f)) / np.maximum(a_o, 1e-6)
+out['Face'] = np.concatenate([rgb, a_o * 255.0], -1)
+print('hair kept in place beyond the inward outline:', int((beyond & (face_img[..., 3] > 0)).sum()), 'px')
 ns = art + neck_off
 out['Neck'] = sample(canvas('Neck'), ns - neck(ns) - neck_off)
 for nm, sd in [('BrowL', -1), ('BrowR', 1)]:

@@ -6,7 +6,7 @@ export interface Portrait {
   textures?: string[];
   aliases?: Record<string, string>;
   /** Response multipliers relative to the performance reference. */
-  gain?: Partial<Record<'yaw'|'up'|'down'|'roll'|'bodyX'|'bodyZ'|'counterRoll'|'breathLift'|'blush',number>>;
+  gain?: Partial<Record<'yaw'|'up'|'down'|'roll'|'bodyX'|'bodyZ'|'counterRoll'|'breathLift'|'blush'|'gazeFollow',number>>;
   /** Optional anchor IDs for other models, screen order. */
   anchors?: { whites: [string,string]; lips: [string,string] };
 }

@@ -24,6 +24,7 @@
     "bodyZ": 0.84,
     "counterRoll": -0.91,
     "breathLift": 0.062,
-    "blush": 0.45
+    "blush": 0.45,
+    "gazeFollow": 0.45
   }
 }
