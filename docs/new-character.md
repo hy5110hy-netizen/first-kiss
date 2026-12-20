@@ -40,3 +40,19 @@ python pack.py <원본.cmo3> work\turn.xml <새.cmo3>
 3. `src/characters/<이름>.json`을 추가해요(`seorin.json` 참고): `id`, `name`, `model`, `anchors`, `gain`.
 4. `?character=<id>` 또는 `VITE_CHARACTER=<id>`로 실행해요.
 5. `npm test`를 돌려요. 실제 moc3로 시차 순서(코·입 > 눈 > 윤곽, 뒷머리 고정)와 삼각형 뒤집힘을 검사해요.
+
+## 5. 정면 대칭 맞추기 (일러스트 보정)
+
+원본 그림이 살짝 돌아간 얼굴이면 정면에서 비대칭으로 보여요. 메시를 옮기면 성긴 메시에서 턱선이 꺾이므로, PSD 레이어 픽셀을 부드럽게 변형해요.
+
+1. `lab/shot.mjs`로 기본 포즈의 레이어별 렌더를 만들어요(Face, Whites, Eyes, Brows, Mouth, Cheek, Hair / Neck).
+2. `python psdsym.py in.psd layers.png neck.png sweep.json out.psd preview.png`
+   - 축: 흰자 두 개의 중점. 눈·코·입은 그대로 두고, 턱선·턱끝을 축에 맞추고, 목 윗부분이 턱을 따라가요.
+   - 눈썹은 세로 단면마다 좌우 평균 윤곽으로 맞춰요.
+   - 머리카락이 잘린 레이어 가장자리는 고정해서 틈이 생기지 않게 해요.
+3. `node uvdump.cjs <moc3> uv.json Face Neck BrowL BrowR`
+   `python atlaspatch.py out.psd uv.json texture_00.png preview_atlas.png Face Neck BrowL BrowR`
+   이렇게 하면 Cubism 없이 실제 모델로 미리 볼 수 있어요.
+4. Cubism에서 **파일 열기 → PSD 선택 → 대상 모델 → 기존 PSD 교체**를 하고, 저장한 뒤 moc3를 내보내요.
+
+`psdsym.py`와 `atlaspatch.py`의 아트↔Face Turn 상수(FX0, FW, FY0, FH)와 눈썹 재배치 상수는 서린 리그 값이에요. 새 캐릭터는 리그에서 다시 재야 해요.
