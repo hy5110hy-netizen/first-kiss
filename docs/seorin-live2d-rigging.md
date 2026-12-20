@@ -63,7 +63,7 @@
 1. Cubism Editor에서 **moc3**와 **model3.json**으로 내보내기. 텍스처는 2048 한 장을 권장합니다.
    - 이 프로젝트의 런타임은 Cubism 4 SDK 계열이에요. moc3 버전은 **SDK 4 호환**으로 내보내 주세요.
 2. `public/models/Seorin/` 폴더에 `Seorin.model3.json`, `Seorin.moc3`, 텍스처, `Seorin.physics3.json`을 넣습니다.
-3. `npm run build:live2d`(`VITE_SEORIN_LIVE2D=1 npm run build`와 같음)로 빌드하면 코드 리그 대신 Live2D 모델을 씁니다(`src/character.ts`). 게임의 Cubism Core는 4.2.2라서 moc3는 **SDK 4.2 / Cubism 4.2 대응**으로 내보내야 합니다(Cubism 5 형식은 "Unknown error"로 실패).
+3. 기본 빌드(`npm run build`, `npm run ios:sync`)가 이 Live2D 모델을 씁니다(`src/character.ts`). 예전 코드 리그는 `npm run build:coderig`(`VITE_SEORIN_LIVE2D=0`)로 빌드합니다. 게임의 Cubism Core는 4.2.2라서 moc3는 **SDK 4.2 / Cubism 4.2 대응**으로 내보내야 합니다(Cubism 5 형식은 "Unknown error"로 실패).
    - 얼굴 기준점은 흰자 메시 `WhiteL`/`WhiteR`의 가운데, 얼굴 크기는 두 흰자 간격 × 400/158, 입술 위치는 `UpperLip`/`LowerLip`의 가운데로 잡습니다. 이 메시가 없으면 Head 히트 영역 비율을 씁니다.
 4. 파라미터 ID가 위 표와 같으면 게임 코드를 고칠 필요가 없습니다.
 

@@ -19,7 +19,7 @@ npm run build      # dist/ 생성
 | `src/audio.ts` | WebAudio 합성: 음악, 심장박동, 숨소리, 키스음 |
 | `src/bg.ts` | 한강 야경 배경, 부케, 손 그림 등 절차 생성 그래픽 |
 | `src/seorin/` | 서린의 파츠 이미지, 좌표, 얼굴과 머리카락 변형 |
-| `src/character.ts`, `src/live2d.ts` | 캐릭터 인터페이스와 선택형 Cubism 로더 |
+| `src/character.ts`, `src/live2d.ts` | 캐릭터 인터페이스와 Cubism 로더(기본), 코드 리그 전환 |
 | `src/voice.ts`, `src/speechMotion.ts` | 한국어 발화와 입 모양 동기화 |
 | `ios/` | Capacitor iOS 프로젝트 (Swift Package Manager) |
 | `.github/workflows/testflight.yml` | GitHub Actions → TestFlight 자동 업로드 |
@@ -54,9 +54,9 @@ npm run ios:open   # Xcode에서 팀 선택 후 ▶ 실행
 
 ## 서린 적용 및 저장 데이터
 
-기본 빌드에 기존 샘플 모델과 Cubism Core는 포함되지 않습니다. 모바일에서 화면을 스크롤해도 조작할 수 있도록 플레이 방법을 접을 수 있습니다. 기존 챕터 진척도와 하트 조각은 유지합니다. 카드 획득 시각도 이어받고, 예전 초상은 표시하지 않습니다. 같은 카드를 다시 받으면 서린의 사진이 채워집니다. 원래 앨범은 기기에 보존됩니다.
+기본 빌드에는 서린 Live2D 모델과 Cubism Core가 들어갑니다. 예전 샘플 모델은 포함되지 않습니다. 모바일에서 화면을 스크롤해도 조작할 수 있도록 플레이 방법을 접을 수 있습니다. 기존 챕터 진척도와 하트 조각은 유지합니다. 카드 획득 시각도 이어받고, 예전 초상은 표시하지 않습니다. 같은 카드를 다시 받으면 서린의 사진이 채워집니다. 원래 앨범은 기기에 보존됩니다.
 
-[서린의 PSD 파츠 구성과 Live2D 전환 방법](docs/Seorin.md)을 참고하세요. 현재 기본 캐릭터는 PixiJS로 동작합니다. Cubism에서 내보낸 서린 모델은 `public/models/Seorin/`에 있고, `npm run build:live2d`(또는 `npm run dev:live2d`)로 빌드하면 이 모델을 씁니다. Cubism 편집 프로젝트(.cmo3)는 포함되지 않습니다.
+[서린의 PSD 파츠 구성과 Live2D 전환 방법](docs/Seorin.md)을 참고하세요. 기본 캐릭터는 Cubism에서 내보낸 서린 Live2D 모델(`public/models/Seorin/`)입니다. 예전 PixiJS 코드 리그로 빌드하려면 `npm run build:coderig`(또는 `npm run dev:coderig`)를 씁니다. Cubism 편집 프로젝트(.cmo3)는 포함되지 않습니다.
 
 ### 테스트할 항목
 

@@ -13,7 +13,8 @@ export interface Character {
 }
 
 export async function loadCharacter(): Promise<Character> {
-  if (import.meta.env.VITE_SEORIN_LIVE2D === '1') {
+  // Live2D unless the build sets VITE_SEORIN_LIVE2D=0.
+  if (import.meta.env.VITE_SEORIN_LIVE2D !== '0') {
     const { loadCubism } = await import('./live2d');
     return loadCubism('models/Seorin/Seorin.model3.json');
   }
