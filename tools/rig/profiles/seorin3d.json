@@ -1,0 +1,105 @@
+{
+  "_doc": "Seorin head turn, closer to a real 3D yaw than the Haru numbers: the silhouette stays nearly in place while the parts that stand out (nose, mouth, eyes) travel further; the near cheek widens, the far cheek and far eye narrow. Units as in haru.json (eye spans at |AngleX|=30).",
+  "x": {
+    "eye": {
+      "near": 0.42,
+      "far": 0.33,
+      "nearW": 1.06,
+      "farW": 0.78
+    },
+    "brow": {
+      "near": 0.4,
+      "far": 0.31,
+      "nearW": 1.05,
+      "farW": 0.82
+    },
+    "nose": {
+      "top": 0.4,
+      "tip": 0.52,
+      "base": 0.47
+    },
+    "mouth": 0.41,
+    "mouthW": 0.9,
+    "chin": 0.34,
+    "cheek": 0.27,
+    "outline": {
+      "near": [
+        0.12,
+        0.1,
+        0.09,
+        0.1,
+        0.14,
+        0.21
+      ],
+      "far": [
+        0.15,
+        0.155,
+        0.16,
+        0.17,
+        0.2,
+        0.25
+      ]
+    },
+    "ear": {
+      "near": 0.07,
+      "far": 0.03
+    },
+    "hairSide": {
+      "near": 0.06,
+      "far": 0.1
+    },
+    "hairline": 0.22,
+    "crown": 0.04,
+    "hairEdge": 0.0
+  },
+  "up": {
+    "eye": -0.19,
+    "brow": -0.2,
+    "nose": {
+      "top": -0.21,
+      "tip": -0.25,
+      "base": -0.25
+    },
+    "mouth": -0.22,
+    "chin": -0.18,
+    "cheek": -0.21,
+    "outline": [
+      -0.08,
+      -0.1,
+      -0.14,
+      -0.22,
+      -0.23,
+      -0.2
+    ],
+    "ear": -0.13,
+    "hairSide": -0.15,
+    "hairline": -0.08,
+    "crown": 0.0,
+    "hairEdge": 0.045
+  },
+  "down": {
+    "eye": 0.3,
+    "brow": 0.33,
+    "nose": {
+      "top": 0.29,
+      "tip": 0.26,
+      "base": 0.26
+    },
+    "mouth": 0.26,
+    "chin": 0.15,
+    "cheek": 0.27,
+    "outline": [
+      0.3,
+      0.21,
+      0.15,
+      0.12,
+      0.12,
+      0.14
+    ],
+    "ear": 0.175,
+    "hairSide": 0.24,
+    "hairline": 0.28,
+    "crown": 0.1,
+    "hairEdge": 0.09
+  }
+}
