@@ -61,7 +61,7 @@ python pack.py <원본.cmo3> work\turn.xml <새.cmo3>
 
 - `python gaze.py in.xml out.xml [kx ky]`: 눈동자 키폼(IrisFullL/R)의 이동 폭을 키워요. 게임에서는 `gain.gazeFollow`가 고개 각도의 일부를 시선에 더해요.
 - `python mouthamp.py in.xml out.xml [open pucker smile]`: 입 벌림(LowerLip·Face 메시)과 오므림·미소(Mouth Form 워프)의 폭을 키워요. 서린은 1.8 / 2.0 / 1.3이에요.
-- 두 메시(IrisFull, LowerLip, Face)는 키폼 배열 뒤에 아트 위치 배열이 하나 더 있어요. `cmo3xml.positions()`는 마지막 배열들을 집으므로 이 메시에는 쓰지 마세요.
+- IrisFull, LowerLip, Face 메시는 키폼 배열 뒤에 아트 위치 배열이 하나 더 있어요. `cmo3xml.positions()`는 마지막 배열들을 집으므로 이 메시에는 쓰지 마세요.
 - XML을 고친 뒤 `pack.py`로 cmo3를 다시 만들고, Cubism에서 닫았다가 다시 열어 내보내요.
 
 `psdsym.py`와 `atlaspatch.py`의 아트↔Face Turn 상수(FX0, FW, FY0, FH)와 눈썹 재배치 상수는 서린 리그 값이에요. 새 캐릭터는 리그에서 다시 재야 해요.
