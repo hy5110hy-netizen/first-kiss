@@ -1,17 +1,17 @@
 {
-  "_doc": "Seorin head turn, 'narrow' variant: the near half of the face keeps its shape (no cheek widening), the far half folds behind the hair (far cheek and far eye narrow), and the whole head slides less than with the Haru numbers. Units as in haru.json.",
+  "_doc": "Seorin head turn, 'narrow' variant: the near half of the face keeps its shape (no cheek widening), the far half folds behind the hair (far cheek and far eye narrow), and the whole head slides less than with the Haru numbers. Units as in haru.json. Far side eased after the user saw the far cheek pinch: far outline .13-.20, far eye width .88.",
   "x": {
     "eye": {
       "near": 0.24,
-      "far": 0.21,
+      "far": 0.22,
       "nearW": 1.0,
-      "farW": 0.8
+      "farW": 0.88
     },
     "brow": {
       "near": 0.25,
-      "far": 0.21,
+      "far": 0.22,
       "nearW": 1.0,
-      "farW": 0.84
+      "farW": 0.9
     },
     "nose": {
       "top": 0.24,
@@ -32,21 +32,21 @@
         0.2
       ],
       "far": [
-        0.04,
-        0.05,
-        0.06,
-        0.08,
-        0.12,
-        0.17
+        0.13,
+        0.14,
+        0.15,
+        0.16,
+        0.17,
+        0.2
       ]
     },
     "ear": {
       "near": 0.16,
-      "far": -0.02
+      "far": 0.05
     },
     "hairSide": {
       "near": 0.16,
-      "far": 0.03
+      "far": 0.08
     },
     "hairline": 0.15,
     "crown": 0.03,
