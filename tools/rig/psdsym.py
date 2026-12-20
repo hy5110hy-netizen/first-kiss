@@ -201,8 +201,8 @@ n_ = o_ - np.abs(jaw(edge_pt)[..., 0])                    # where the outline we
 r_ = cut_edge(yy_); dd = side_in * (scr[..., 0] - ax)
 band = (dd >= n_) & (dd <= r_) & (r_ > o_ + 2) & (yy_ >= 440) & (yy_ <= chin + 5)
 src_dd = np.where(band, o_ + (dd - n_) * (r_ - o_) / np.maximum(r_ - n_, 1e-3), dd)
-src = np.stack([ax + side_in * src_dd, yy_], -1)
-wedge = np.where(band[..., None], sample(wedge, apply_h(np.linalg.inv(HEAD), src)), wedge)
+src_pt = np.stack([ax + side_in * src_dd, yy_], -1)
+wedge = np.where(band[..., None], sample(wedge, apply_h(np.linalg.inv(HEAD), src_pt)), wedge)
 print('hair stretched over the gap:', int(band.sum()), 'px')
 a_f = moved_face[..., 3:4] / 255.0; a_w = wedge[..., 3:4] / 255.0
 a_o = a_f + a_w * (1 - a_f)
@@ -214,6 +214,21 @@ out['Neck'] = sample(canvas('Neck'), ns - neck(ns) - neck_off)
 for nm, sd in [('BrowL', -1), ('BrowR', 1)]:
     sb = apply_h(BROW[sd], art)
     out[nm] = sample(canvas(nm), apply_h(np.linalg.inv(BROW[sd]), brow_src(sb, sd)))
+# The source art has a few stray magenta and black pixels on the coat collar's upper edge (row 604); each is
+# refilled with the alpha-weighted mean colour of its non-magenta neighbours.
+for nm in ['CoatAndKnit']:
+    c = canvas(nm)
+    magenta = (np.abs(c[..., 0] - c[..., 2]) < 12) & ((c[..., 0] + c[..., 2]) / 2 - c[..., 1] > 50)
+    near = magenta.copy()                                              # pure black specks right beside them
+    for dy in range(-3, 4):
+        for dx in range(-3, 4): near |= np.roll(np.roll(magenta, dy, 0), dx, 1)
+    black = (c[..., :3].sum(-1) == 0) & near
+    spot = (c[..., 3] > 0) & (magenta | black)
+    for y, x in np.argwhere(spot):
+        win = c[y - 2:y + 3, x - 3:x + 4].reshape(-1, 4)
+        w = (~spot[y - 2:y + 3, x - 3:x + 4].reshape(-1)) * win[:, 3]   # nearly clear pixels carry no colour
+        c[y, x, :3] = (win[:, :3] * w[:, None]).sum(0) / max(w.sum(), 1e-6)   # the pixel keeps its own alpha
+    if spot.any(): out[nm] = c; print(f'{nm}: refilled {int(spot.sum())} stray px at', np.argwhere(spot)[:, ::-1].tolist()[:12])
 
 moved = {}
 for name, img in out.items():

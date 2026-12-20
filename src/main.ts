@@ -340,7 +340,8 @@ function faceTargets(dt: number) {
     T.ParamAngleY = 3 + her * (3.5 + I * 2) - pl * 7 + (K.breathing > 0 ? -4 : 0) + tf * 3;
     T.ParamAngleX = K.tiltVis * .32 + Math.sin(t * .68) * I * 2 - handSide * tf * 2;
     T.ParamTere = 1; T.ParamBrowY = 0.35 + I * 0.4 + tf * 0.3; T.ParamBrowAngle = 0.6 + I * 0.2; T.ParamBrowForm = 0.5 + I * 0.3 - pl * 1.4;
-    T.ParamMouthForm = 0.2 - r * (0.35 + I * 0.2) - pl * 0.5 + tf * 0.2;
+    // her lips push forward (pucker) as they part, and relax as they press closed
+    T.ParamMouthForm = 0.25 - r * (0.6 + I * 0.3) - pl * 0.5 + tf * 0.2;
     T.ParamBodyAngleX = (K.hand === 'waist' ? 5 : 0) + Math.sin(t * 0.6) * I * 2;
     T.ParamBodyAngleZ = K.tiltVis * .13 + (K.hand === 'waist' ? -2 : 0);
     // 내 입술에 반응: 같이 눌리고, 내밀면 같이 오므리고, 잘 맞으면 미소
@@ -452,7 +453,7 @@ function updateMyLips(dt: number) {
 const pose: Record<string, number> = {};
 function applyParams(dt: number) {
   if (!character) return;
-  const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.04 + (K.her * 0.5 + 0.5) * (0.28 + K.inten * 0.4) + (K.lip * 0.5 + 0.5) * 0.22 + K.touchFx * 0.12) : 0;
+  const kissMouth = K.on ? (K.breathing > 0 ? 0.45 : 0.02 + (K.her * 0.5 + 0.5) * (0.4 + K.inten * 0.35) + (K.lip * 0.5 + 0.5) * 0.18 + K.touchFx * 0.12) : 0;
   const forehead = !K.on && S.phase === 'play' && S.stage === 'forehead' && S.her !== 'CLOSED';
   playPose(P, S.t, S.breathPh, S.blink, Math.max(T.speech,kissMouth,forehead ? .15 : 0),pose);
   const over = (window as any).__pose;

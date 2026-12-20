@@ -32,6 +32,7 @@ def brow_level(side):
 HEAD = FT2S @ A2FT
 A2S = {'Face': HEAD, 'BrowL': FT2S @ A2FT @ np.linalg.inv(A2L) @ brow_level(-1) @ A2L,
        'BrowR': FT2S @ A2FT @ np.linalg.inv(A2L) @ brow_level(1) @ A2L, 'Neck': np.eye(3)}
+A2S['CoatAndKnit'] = np.eye(3)   # body layers sit at their art position
 def ap(A, p): return p @ A[:2, :2].T + A[:2, 2]
 
 

@@ -50,9 +50,18 @@ python pack.py <원본.cmo3> work\turn.xml <새.cmo3>
    - 축: 흰자 두 개의 중점. 눈·코·입은 그대로 두고, 턱선·턱끝을 축에 맞추고, 목 윗부분이 턱을 따라가요.
    - 눈썹은 세로 단면마다 좌우 평균 윤곽으로 맞춰요.
    - 머리카락이 잘린 레이어 가장자리는 고정해서 틈이 생기지 않게 해요.
-3. `node uvdump.cjs <moc3> uv.json Face Neck BrowL BrowR`
-   `python atlaspatch.py out.psd uv.json texture_00.png preview_atlas.png Face Neck BrowL BrowR`
+   - 턱선이 안쪽으로 들어가는 쪽은 같은 레이어의 턱 옆 머리카락을 새 턱선까지 늘려 틈을 메워요. 뒤 레이어(목)가 비치면 살이 덧붙어 보여요.
+   - 원본 그림의 튀는 자홍색 점(CoatAndKnit 깃 위)도 주변 색으로 메워요.
+3. `node uvdump.cjs <moc3> uv.json Face Neck BrowL BrowR CoatAndKnit`
+   `python atlaspatch.py out.psd uv.json texture_00.png preview_atlas.png Face Neck BrowL BrowR CoatAndKnit`
    이렇게 하면 Cubism 없이 실제 모델로 미리 볼 수 있어요.
 4. Cubism에서 **파일 열기 → PSD 선택 → 대상 모델 → 기존 PSD 교체**를 하고, 저장한 뒤 moc3를 내보내요.
+
+## 6. 눈동자·입 움직임 폭
+
+- `python gaze.py in.xml out.xml [kx ky]`: 눈동자 키폼(IrisFullL/R)의 이동 폭을 키워요. 게임에서는 `gain.gazeFollow`가 고개 각도의 일부를 시선에 더해요.
+- `python mouthamp.py in.xml out.xml [open pucker smile]`: 입 벌림(LowerLip·Face 메시)과 오므림·미소(Mouth Form 워프)의 폭을 키워요. 서린은 1.8 / 2.0 / 1.3이에요.
+- 두 메시(IrisFull, LowerLip, Face)는 키폼 배열 뒤에 아트 위치 배열이 하나 더 있어요. `cmo3xml.positions()`는 마지막 배열들을 집으므로 이 메시에는 쓰지 마세요.
+- XML을 고친 뒤 `pack.py`로 cmo3를 다시 만들고, Cubism에서 닫았다가 다시 열어 내보내요.
 
 `psdsym.py`와 `atlaspatch.py`의 아트↔Face Turn 상수(FX0, FW, FY0, FH)와 눈썹 재배치 상수는 서린 리그 값이에요. 새 캐릭터는 리그에서 다시 재야 해요.
