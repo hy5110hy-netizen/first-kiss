@@ -135,15 +135,12 @@ def jaw(s):
 
 
 def neck(s):
-    # Only the part under the chin follows it (the chin shadow); the neck's edge on the side where the
-    # outline moves inward stays, so the skin behind the jaw keeps covering the background there.
+    # Only the part under the chin follows it (the chin shadow); the neck's edge on the inward side stays.
     x, y = s[..., 0] - ax, s[..., 1]
     c = shift * (1 - smooth((y - chin) / 110))
     w = np.where(x * np.sign(shift) > 0, 1 - smooth((np.abs(x) - 30) / 50), 1.0)
     # behind the jaw on that side, stretch the neck's upper edge outward so it fills the gap the face leaves
-    grow = (abs(shift) + 6) * smooth((y - 420) / 30) * (1 - smooth((y - 540) / 70))
-    g = np.where(x * np.sign(shift) > 0, grow * smooth((np.abs(x) - 50) / 60), 0.0)
-    return np.stack([-c * w + np.sign(shift) * g, 0 * c], -1)
+    return np.stack([-c * w, 0 * c], -1)
 
 
 ds = np.arange(20, 150, 1.0); ba = L['Brows'][:, :, 3]
@@ -178,7 +175,7 @@ yy, xx = np.mgrid[0:H, 0:W].astype(np.float64); art = np.stack([xx, yy], -1)
 out = {}
 scr = apply_h(HEAD, art)
 # On the side where the outline moves inward, split the Face layer at the raw outline (+ the ink line):
-# the face moves, the hair painted beyond it stays, and the gap shows the Neck layer underneath.
+# the face moves and the hair painted beyond it stays (stretched over the gap below).
 side_in = 1 if shift > 0 else -1
 ry = np.array([y for y in rk if 440 <= y <= chin + 5])
 raw = np.array([rows[y][1] if side_in > 0 else -rows[y][0] for y in ry], float)
@@ -189,6 +186,24 @@ beyond = (side_in * (scr[..., 0] - ax) > outline(scr[..., 1]) + 3) & (scr[..., 1
 inner_img = face_img.copy(); inner_img[beyond] = 0
 wedge = face_img.copy(); wedge[~beyond] = 0
 moved_face = sample(inner_img, apply_h(np.linalg.inv(HEAD), scr - jaw(scr)))
+# The hair painted beyond the outline is stretched, row by row and linearly, from its fixed cut edge to the
+# new outline. The gap is then hair, as in the source art, rather than the neck showing as extra skin.
+cut = np.full(CELL_H, np.nan)
+for i in range(CELL_H):
+    xs = np.nonzero(L['Face'][i, :, 3] > 8)[0]
+    if len(xs): cut[i] = side_in * ((xs.max() if side_in > 0 else xs.min()) + X0 - ax)
+cy = np.arange(CELL_H) + Y0; ok = ~np.isnan(cut)
+cut_s = np.array([np.nanmedian(cut[max(0, i - 8):i + 9]) for i in range(CELL_H)])
+def cut_edge(y): return np.interp(y, cy[ok], cut_s[ok])
+yy_ = scr[..., 1]; o_ = outline(yy_)
+edge_pt = np.stack([ax + side_in * o_, yy_], -1)
+n_ = o_ - np.abs(jaw(edge_pt)[..., 0])                    # where the outline went
+r_ = cut_edge(yy_); dd = side_in * (scr[..., 0] - ax)
+band = (dd >= n_) & (dd <= r_) & (r_ > o_ + 2) & (yy_ >= 440) & (yy_ <= chin + 5)
+src_dd = np.where(band, o_ + (dd - n_) * (r_ - o_) / np.maximum(r_ - n_, 1e-3), dd)
+src = np.stack([ax + side_in * src_dd, yy_], -1)
+wedge = np.where(band[..., None], sample(wedge, apply_h(np.linalg.inv(HEAD), src)), wedge)
+print('hair stretched over the gap:', int(band.sum()), 'px')
 a_f = moved_face[..., 3:4] / 255.0; a_w = wedge[..., 3:4] / 255.0
 a_o = a_f + a_w * (1 - a_f)
 rgb = (moved_face[..., :3] * a_f + wedge[..., :3] * a_w * (1 - a_f)) / np.maximum(a_o, 1e-6)
