@@ -4,7 +4,9 @@
   "description": "첫 키스 — 서린과 함께하는 감정 리듬 게임",
   "scripts": {
     "dev": "vite",
+    "dev:live2d": "vite --mode live2d",
     "build": "vite build",
+    "build:live2d": "vite build --mode live2d",
     "ios:sync": "npm run build && npx cap sync ios",
     "ios:open": "npx cap open ios",
     "test": "tsc && node --test tests/*.test.mjs"

@@ -1,0 +1,93 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "Seorin.moc3",
+    "Textures": [
+      "Seorin.2048/texture_00.png"
+    ],
+    "Physics": "Seorin.physics3.json",
+    "DisplayInfo": "Seorin.cdi3.json",
+    "Motions": {
+      "Idle": [
+        {
+          "File": "motions/Seorin_Idle.motion3.json",
+          "FadeInTime": 0.5,
+          "FadeOutTime": 0.45
+        }
+      ],
+      "Breath": [
+        {
+          "File": "motions/Seorin_Breath.motion3.json",
+          "FadeInTime": 0.6,
+          "FadeOutTime": 0.6
+        }
+      ],
+      "Nod": [
+        {
+          "File": "motions/Seorin_Nod.motion3.json",
+          "FadeInTime": 0.22,
+          "FadeOutTime": 0.28
+        }
+      ],
+      "Wink": [
+        {
+          "File": "motions/Seorin_Wink.motion3.json",
+          "FadeInTime": 0.16,
+          "FadeOutTime": 0.22
+        }
+      ],
+      "Talk": [
+        {
+          "File": "motions/Seorin_Talk.motion3.json",
+          "FadeInTime": 0.22,
+          "FadeOutTime": 0.28
+        }
+      ]
+    },
+    "Expressions": [
+      {
+        "Name": "Warm",
+        "File": "expressions/Warm.exp3.json"
+      },
+      {
+        "Name": "Joy",
+        "File": "expressions/Joy.exp3.json"
+      },
+      {
+        "Name": "Curious",
+        "File": "expressions/Curious.exp3.json"
+      },
+      {
+        "Name": "Concern",
+        "File": "expressions/Concern.exp3.json"
+      },
+      {
+        "Name": "Focus",
+        "File": "expressions/Focus.exp3.json"
+      }
+    ]
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": [
+        "ParamMouthOpenY"
+      ]
+    }
+  ],
+  "HitAreas": [
+    {
+      "Id": "Face",
+      "Name": "Head"
+    }
+  ]
+}
