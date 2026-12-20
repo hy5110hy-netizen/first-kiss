@@ -4,15 +4,7 @@ export interface Portrait {
   model: string;
   /** Paths relative to model3.json. Use only with the same UV layout. */
   textures?: string[];
-  turn?: Turn;
-  nose?: {
-    anchor:[number,number]; radius:[number,number];
-    left:{file:string;center:[number,number]};
-    right:{file:string;center:[number,number]};
-  };
   aliases?: Record<string, string>;
-  /** Quad-based portrait with independently painted irises, sclerae and closed lids. */
-  eyes?: { left: string; right: string; };
   /** Response multipliers relative to the performance reference. */
   gain?: Partial<Record<'yaw'|'up'|'down'|'roll'|'bodyX'|'bodyZ'|'counterRoll'|'breathLift'|'blush',number>>;
   /** Optional anchor IDs for other models, screen order. */
@@ -40,12 +32,3 @@ export function subject(name: string) {
 }
 export const actorSubject = subject(actor);
 
-// Face-local coordinates. +X points right and +Y down. One neutral eye span
-// is 158 units. Each row specifies the projected X coordinates at both extremes.
-export interface Turn {
-  x: number[];
-  rows: [number,number[],number[]][];
-  eye: [[number,number],[number,number]];
-  width: [[number,number],[number,number]];
-  chinOffset:number;
-}

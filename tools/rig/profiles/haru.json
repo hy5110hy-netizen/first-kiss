@@ -1,0 +1,25 @@
+{
+  "_doc": "Head-turn profile measured from the official Live2D sample Haru (CubismWebSamples). Displacements in eye spans at full parameter (|AngleX|=|AngleY|=30). x: turning to screen right (near side = screen left). up: AngleY=+30. down: AngleY=-30. Outline lists run from temple to lower jaw.",
+  "x": {
+    "eye": { "near": 0.329, "far": 0.281, "nearW": 1.04, "farW": 0.83 },
+    "brow": { "near": 0.343, "far": 0.307, "nearW": 1.05, "farW": 0.86 },
+    "nose": { "top": 0.31, "tip": 0.41, "base": 0.38 },
+    "mouth": 0.316, "mouthW": 0.95, "chin": 0.29, "cheek": 0.26,
+    "outline": { "near": [0.27, 0.25, 0.23, 0.21, 0.22, 0.25], "far": [0.155, 0.177, 0.177, 0.18, 0.20, 0.24] },
+    "ear": { "near": 0.153, "far": 0.097 },
+    "hairSide": { "near": 0.198, "far": 0.171 },
+    "hairline": 0.20, "crown": 0.05, "hairEdge": 0.0
+  },
+  "up": {
+    "eye": -0.19, "brow": -0.20, "nose": { "top": -0.21, "tip": -0.25, "base": -0.25 },
+    "mouth": -0.22, "chin": -0.18, "cheek": -0.21,
+    "outline": [-0.08, -0.10, -0.14, -0.22, -0.23, -0.20],
+    "ear": -0.13, "hairSide": -0.15, "hairline": -0.08, "crown": 0.0, "hairEdge": 0.045
+  },
+  "down": {
+    "eye": 0.30, "brow": 0.33, "nose": { "top": 0.29, "tip": 0.26, "base": 0.26 },
+    "mouth": 0.26, "chin": 0.15, "cheek": 0.27,
+    "outline": [0.30, 0.21, 0.15, 0.12, 0.12, 0.14],
+    "ear": 0.175, "hairSide": 0.24, "hairline": 0.28, "crown": 0.10, "hairEdge": 0.09
+  }
+}

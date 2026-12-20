@@ -2,8 +2,6 @@ import type { Cubism4InternalModel } from 'pixi-live2d-display/cubism4';
 import * as PIXI from 'pixi.js';
 import type { Character, Pose } from './character';
 import {review, type Portrait } from './portrait';
-import { attachPortraitMesh } from './portraitMesh';
-import { createAngleDetail } from './angleDetail';
 import { mapPose } from './profileMotion';
 
 export async function loadCubism(profile: Portrait): Promise<Character> {
@@ -60,10 +58,6 @@ export async function loadCubism(profile: Portrait): Promise<Character> {
       faceFrame.scale.set(current.h/bind.h);
     }
   };
-  const faceMesh=index('Face');
-  const detail=profile.nose?await createAngleDetail(model,profile.nose,
-    internal.getDrawableVertices(faceMesh), core.getDrawableVertexIndices(faceMesh)):undefined;
-  const project=profile.eyes?attachPortraitMesh(core,ids,profile.eyes,profile.turn):undefined;
   internal.eyeBlink=undefined;
   Object.assign(internal,{breath:undefined});
   const registered=new Set(core.getModel().parameters.ids);
@@ -74,9 +68,6 @@ export async function loadCubism(profile: Portrait): Promise<Character> {
       if(registered.has(alias))core.setParameterValueById(alias,mapped[id]);
     }
   });
-  // Hair receives the entire performance yaw. The calibrated head replaces
-  // the baked yaw after physics, without applying two separate rotations.
-  if(profile.turn && project)internal.on('beforeModelUpdate',()=>core.setParameterValueById('ParamAngleX',0));
   let elapsed=0;
   attach();
   return {view:model, faceFrame, face, mouth:()=>model.toGlobal(lip),
@@ -85,9 +76,7 @@ export async function loadCubism(profile: Portrait): Promise<Character> {
       const ms=Math.max(0,Math.min(.1,dt))*1000;
       elapsed+=ms;
       internal.update(ms,elapsed);
-      project?.(p);
       attach();
-      if(detail) detail(internal.getDrawableVertices(faceMesh),faceFrame.rotation,p.ParamAngleX,p.ParamAngleY);
     }
   };
 }

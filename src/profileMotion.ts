@@ -10,10 +10,5 @@ export function mapPose(profile:Portrait, p:Pose, out: Record<string,number>) {
   out.ParamBodyAngleX=(p.ParamBodyAngleX||0)*(g.bodyX??1);
   out.ParamBodyAngleZ=(p.ParamBodyAngleZ||0)*(g.bodyZ??1);
   out.ParamTere=(p.ParamTere||0)*(g.blush??1);
-  if(profile.eyes) {
-    // Cubism supplies the posed sockets. Gaze and lid curvature are projected once in portraitMesh.
-    out.ParamEyeBallX=out.ParamEyeBallY=0;
-    out.ParamEyeLSmile=out.ParamEyeRSmile=0;
-  }
   return out;
 }

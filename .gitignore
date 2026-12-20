@@ -9,3 +9,6 @@ ios/App/fastlane/README.md
 ios/App/vendor/
 
 .env.local
+
+tools/rig/work/
+__pycache__/
