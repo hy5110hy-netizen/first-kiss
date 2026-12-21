@@ -1,0 +1,30 @@
+{
+  "id": "seorin",
+  "name": "서린",
+  "model": "models/Seorin/Seorin.model3.json",
+  "aliases": {
+    "ParamTere": "ParamCheek"
+  },
+  "anchors": {
+    "whites": [
+      "WhiteL",
+      "WhiteR"
+    ],
+    "lips": [
+      "UpperLip",
+      "LowerLip"
+    ]
+  },
+  "gain": {
+    "yaw": 1,
+    "up": 1,
+    "down": 1,
+    "roll": 0.49,
+    "bodyX": 0.365,
+    "bodyZ": 0.84,
+    "counterRoll": -0.91,
+    "breathLift": 0.062,
+    "blush": 0.45,
+    "gazeFollow": 0.45
+  }
+}

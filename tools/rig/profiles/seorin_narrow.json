@@ -1,0 +1,138 @@
+{
+  "_doc": "Seorin head turn, 'narrow' variant: the near half of the face keeps its shape (no cheek widening), the far half folds behind the hair (far cheek and far eye narrow), and the whole head slides less than with the Haru numbers. Units as in haru.json. Far side eased after the user saw the far cheek pinch: far outline .13-.20, far eye width .88.",
+  "x": {
+    "eye": {
+      "near": 0.24,
+      "far": 0.22,
+      "nearW": 1.0,
+      "farW": 0.88
+    },
+    "brow": {
+      "near": 0.25,
+      "far": 0.22,
+      "nearW": 1.0,
+      "farW": 0.9
+    },
+    "nose": {
+      "top": 0.24,
+      "tip": 0.31,
+      "base": 0.28
+    },
+    "mouth": 0.23,
+    "mouthW": 0.93,
+    "chin": 0.21,
+    "cheek": 0.19,
+    "outline": {
+      "near": [
+        0.21,
+        0.2,
+        0.19,
+        0.19,
+        0.19,
+        0.2
+      ],
+      "far": [
+        0.13,
+        0.14,
+        0.15,
+        0.16,
+        0.17,
+        0.2
+      ]
+    },
+    "ear": {
+      "near": 0.16,
+      "far": 0.05
+    },
+    "hairSide": {
+      "near": 0.16,
+      "far": 0.08
+    },
+    "hairline": 0.15,
+    "crown": 0.03,
+    "hairEdge": 0.0
+  },
+  "up": {
+    "eye": -0.19,
+    "brow": -0.2,
+    "nose": {
+      "top": -0.21,
+      "tip": -0.25,
+      "base": -0.25
+    },
+    "mouth": -0.22,
+    "chin": -0.18,
+    "cheek": -0.21,
+    "outline": [
+      -0.08,
+      -0.1,
+      -0.14,
+      -0.22,
+      -0.23,
+      -0.2
+    ],
+    "ear": -0.13,
+    "hairSide": -0.15,
+    "hairline": -0.08,
+    "crown": 0.0,
+    "hairEdge": 0.045
+  },
+  "down": {
+    "eye": 0.3,
+    "brow": 0.33,
+    "nose": {
+      "top": 0.29,
+      "tip": 0.26,
+      "base": 0.26
+    },
+    "mouth": 0.26,
+    "chin": 0.15,
+    "cheek": 0.27,
+    "outline": [
+      0.3,
+      0.21,
+      0.15,
+      0.12,
+      0.12,
+      0.14
+    ],
+    "ear": 0.175,
+    "hairSide": 0.24,
+    "hairline": 0.28,
+    "crown": 0.1,
+    "hairEdge": 0.09
+  },
+  "xLeft": {
+    "_doc": "Turning to screen left: the far (screen-left) cheek sits under the fringe and pinched, so it folds less than when turning right.",
+    "outline": {
+      "near": [
+        0.21,
+        0.2,
+        0.19,
+        0.19,
+        0.19,
+        0.2
+      ],
+      "far": [
+        0.17,
+        0.18,
+        0.19,
+        0.19,
+        0.2,
+        0.21
+      ]
+    },
+    "eye": {
+      "near": 0.24,
+      "far": 0.22,
+      "nearW": 1.0,
+      "farW": 0.93
+    },
+    "brow": {
+      "near": 0.25,
+      "far": 0.22,
+      "nearW": 1.0,
+      "farW": 0.9500000000000001
+    }
+  }
+}

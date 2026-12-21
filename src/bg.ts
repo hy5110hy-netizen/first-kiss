@@ -137,7 +137,7 @@ export function heartCanvas(size = 64) {
   return cv;
 }
 
-// 1인칭 시점의 손 (손등 + 소매) — 하루 원화와 비슷한 셀 셰이딩 스타일
+// 1인칭 시점의 손 (손등 + 소매) — 서린 원화와 비슷한 셀 셰이딩 스타일
 export function handCanvas() {
   const W = 512, H = 640, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d')!;
