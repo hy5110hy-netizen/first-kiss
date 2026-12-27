@@ -7,7 +7,7 @@
     "preview:pack": "vite build && node tools/pack-preview.cjs",
     "rig:report": "node tools/rig-report.cjs",
     "dev:coderig": "vite --mode coderig",
-    "build": "vite build",
+    "build": "vite build && vite build --mode ar",
     "build:coderig": "vite build --mode coderig",
     "ios:sync": "npm run build && npx cap sync ios",
     "ios:open": "npx cap open ios",

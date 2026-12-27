@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>전면 카메라로 입 모양을 읽어 키스 동작을 조작합니다. 영상은 저장하거나 전송하지 않습니다.</string>
+	<string>전면 카메라로 입 모양과 미소를 읽고, 후면 카메라로 캐릭터가 앉을 자리를 비춥니다. 영상은 저장하거나 전송하지 않습니다.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIStatusBarHidden</key>

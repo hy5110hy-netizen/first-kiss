@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>첫 키스 · 마주 앉기</title>
+<!--CORE-->
+<style>
+  :root { --ink: #fff6f0; --rose: #ff8fb0; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--ink); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font-family: 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; word-break: keep-all; }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  #room, #stage { position: fixed; inset: 0; }
+  #room { background: #17141c; }
+  body.ar #room { display: none; }
+  #room img, #room video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+
+  #top { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; }
+  .chip { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: rgba(16,12,24,.55); font-size: 14px; cursor: pointer; }
+  #info { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 104px); left: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(0,0,0,.6); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; pointer-events: none; }
+
+  #guide { position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 8px); transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 20px; background: rgba(16,12,24,.72); text-align: center; font-size: 16px; line-height: 1.55; }
+  #guide p { margin: 0; }
+  #guide small { display: block; margin-top: 4px; font-size: 13px; color: rgba(255,246,240,.75); }
+  #guide .row { display: flex; gap: 8px; margin-top: 14px; }
+  .btn { flex: 1; min-height: 48px; padding: 8px 14px; border: 0; border-radius: 14px; background: rgba(255,255,255,.16); font-size: 15px; cursor: pointer; }
+  .btn.main { background: var(--rose); color: #35101e; font-weight: 700; }
+
+  #talk { position: fixed; left: 50%; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 8px); transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); }
+  #line { margin: 0 auto 12px; width: fit-content; max-width: 100%; padding: 12px 18px; border-radius: 18px; background: rgba(16,12,24,.72); font-size: 18px; line-height: 1.5; text-align: center; opacity: 0; transition: opacity .25s; }
+  #line.on { opacity: 1; }
+  #line.note { font-size: 15px; background: rgba(16,12,24,.5); }
+  #choices { display: flex; flex-direction: column; gap: 8px; }
+  #choices .btn { background: rgba(255,246,240,.92); color: #2a1a26; font-size: 16px; }
+  #rooms { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  #rooms .chip { font-size: 13px; padding: 0 12px; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div id="room"></div>
+<div id="stage"></div>
+<div id="top"><button class="chip" id="exit">나가기</button><button class="chip" id="infobtn" aria-pressed="false">정보</button></div>
+<div id="rooms" hidden></div>
+<div id="info" hidden></div>
+<div id="talk"><div id="line" aria-live="polite"></div><div id="choices"></div></div>
+<div id="guide"><p id="gtext">불러오는 중이에요</p><div class="row" id="gbtns"></div></div>
+<script type="module" src="/src/ar/main.ts"></script>
+</body>
+</html>

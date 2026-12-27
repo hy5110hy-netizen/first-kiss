@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
       { name: 'optional-cubism-core', transformIndexHtml: (html: string) => html.replace('<!--CORE-->', () => live ? `<script>${core}</script>` : '') },
       viteSingleFile({ removeViteModuleLoader: true }),
     ],
-    build: { assetsInlineLimit: 100000000, chunkSizeWarningLimit: 5000 },
+    // 한 파일로 묶는 플러그인은 페이지를 하나씩만 받으므로 AR 시제품은 따로 한 번 더 빌드한다.
+    build: { assetsInlineLimit: 100000000, chunkSizeWarningLimit: 5000, ...(mode === 'ar' ? { rollupOptions: { input: `${dir}ar.html` }, emptyOutDir: false, copyPublicDir: false } : {}) },
   };
 });
