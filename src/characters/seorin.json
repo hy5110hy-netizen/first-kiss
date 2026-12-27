@@ -26,5 +26,71 @@
     "breathLift": 0.062,
     "blush": 0.45,
     "gazeFollow": 0.45
+  },
+  "picker": {
+    "order": 0,
+    "image": "cast/seorin/full.png",
+    "line": "벌써 헤어지기엔 조금 아쉬워요."
+  },
+  "outfit": "cast/seorin/knit.png",
+  "rig": {
+    "atlas": "cast/seorin/atlas.png",
+    "eye": [
+      325,
+      305
+    ],
+    "span": 131,
+    "front": [
+      327,
+      502,
+      326,
+      428
+    ],
+    "glance": [
+      954,
+      502,
+      953,
+      428
+    ],
+    "blink": [
+      327,
+      1129,
+      326,
+      1055
+    ],
+    "neck": [
+      942,
+      628,
+      2.41
+    ],
+    "neckOverlap": 57,
+    "neckExtension": 30,
+    "lipWidth": 70,
+    "mouth": "cast/seorin/mouth.png",
+    "blinkEyes": [
+      259,
+      937,
+      390,
+      937
+    ],
+    "irises": [
+      [
+        259,
+        305,
+        31,
+        11,
+        12,
+        15
+      ],
+      [
+        390,
+        305,
+        31,
+        11,
+        12,
+        15
+      ]
+    ],
+    "hairResponse": 0.65
   }
 }

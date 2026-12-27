@@ -1,7 +1,7 @@
 {
   "name": "first-kiss",
-  "version": "0.7.1",
-  "description": "첫 키스 — 서린과 함께하는 감정 리듬 게임",
+  "version": "0.8.0",
+  "description": "첫 키스 — 서린과의 30일",
   "scripts": {
     "dev": "vite",
     "preview:pack": "vite build && node tools/pack-preview.cjs",
